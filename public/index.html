@@ -66,6 +66,8 @@
       <div><label for="package">Package</label>
         <select id="package"><option>digital_only</option><option>digital_plus_prints</option></select></div>
     </div>
+    <label for="location">Event location (optional)</label>
+    <input id="location" type="text" maxlength="200" autocomplete="street-address" placeholder="address or venue">
     <label for="key">Idempotency-Key</label>
     <div class="row"><input id="key" class="mono"><button id="new-key" class="fixed">New key</button></div>
     <div class="actions">
@@ -115,7 +117,7 @@
       </div>
     </div>
     <p class="hint">Customers see their own, staff see everyone's (decided by the server from the user's role in the database).</p>
-    <div class="scroll"><table id="bookings"><thead><tr><th>id</th><th>customer</th><th>booth</th><th>backdrop</th><th>date</th><th>package</th><th>status</th><th>deposit</th><th><span class="sr-only">actions</span></th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table id="bookings"><thead><tr><th>id</th><th>customer</th><th>booth</th><th>backdrop</th><th>date</th><th>package</th><th>location</th><th>status</th><th>deposit</th><th><span class="sr-only">actions</span></th></tr></thead><tbody></tbody></table></div>
   </section>
 
   <section aria-labelledby="t-log">

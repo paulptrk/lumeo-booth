@@ -9,7 +9,7 @@ const UNIQUE_VIOLATION = "23505";
 const ONE_PER_BOOTH_DATE = "bookings_one_active_per_booth_date";
 
 const COLUMNS = `id, customer_id, booth_id, backdrop_id, event_date, package,
-  status, deposit_amount_cents, created_at, cancelled_at`;
+  event_location, status, deposit_amount_cents, created_at, cancelled_at`;
 
 function toBooking(row) {
   return new Booking({
@@ -19,6 +19,7 @@ function toBooking(row) {
     backdropId: row.backdrop_id,
     eventDate: row.event_date,
     pkg: row.package,
+    eventLocation: row.event_location,
     status: row.status,
     depositCents: row.deposit_amount_cents,
     createdAt: row.created_at,
@@ -37,8 +38,8 @@ export class BookingRepository {
     try {
       const { rows } = await this.db.query(
         `INSERT INTO bookings
-           (customer_id, booth_id, backdrop_id, event_date, package, status, deposit_amount_cents)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+           (customer_id, booth_id, backdrop_id, event_date, package, event_location, status, deposit_amount_cents)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING ${COLUMNS}`,
         [
           booking.customerId,
@@ -46,6 +47,7 @@ export class BookingRepository {
           booking.backdropId,
           booking.eventDate,
           booking.pkg,
+          booking.eventLocation,
           booking.status,
           booking.depositCents,
         ]

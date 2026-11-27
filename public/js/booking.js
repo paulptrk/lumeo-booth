@@ -1,13 +1,17 @@
-// panel: the booking form (booth, backdrop, date, package, Idempotency-Key),
+// panel: the booking form (booth, backdrop, date, package, location, Idempotency-Key),
 // "check availability" and "book". the race panel reuses bookingInput.
 
 import * as api from "./api.js";
 import { $, el, showResult } from "./dom.js";
 import { dateInDays, newKey } from "./values.js";
 
-// the request body from the form. date overrides the form's date (the race uses its own)
+// the request body from the form. date overrides the form's date (the race uses its own).
+// eventLocation is only sent when filled in, so an empty box is the same request as before
 export function bookingInput(date = $("date").value) {
-  return { boothId: $("booth").value, backdropId: $("backdrop").value, eventDate: date, package: $("package").value };
+  const input = { boothId: $("booth").value, backdropId: $("backdrop").value, eventDate: date, package: $("package").value };
+  const location = $("location").value.trim();
+  if (location) input.eventLocation = location;
+  return input;
 }
 
 function fillSelect(select, items) {

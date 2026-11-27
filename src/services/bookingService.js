@@ -29,6 +29,7 @@ export function toBookingDto(b) {
     backdropId: b.backdropId,
     eventDate: b.eventDate,
     package: b.pkg,
+    eventLocation: b.eventLocation ?? null,
     status: b.status,
     depositCents: b.depositCents,
     createdAt: b.createdAt,
@@ -37,8 +38,14 @@ export function toBookingDto(b) {
 }
 
 function hashRequest(input) {
-  const { boothId, backdropId, eventDate, package: pkg } = input;
-  return crypto.createHash("sha256").update(JSON.stringify([boothId, backdropId, eventDate, pkg])).digest("hex");
+  const { boothId, backdropId, eventDate, package: pkg, eventLocation } = input;
+  const fields = [boothId, backdropId, eventDate, pkg];
+  // eventLocation was added later. only hash it when it's given, so a request
+  // without it hashes exactly like before and old keys still match on retry.
+  // trimmed so " x " and "x" count as the same request (they make the same booking)
+  const location = typeof eventLocation === "string" ? eventLocation.trim() : eventLocation;
+  if (location !== undefined && location !== null && location !== "") fields.push(location);
+  return crypto.createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
 
 async function insertBooking(client, actor, input, now) {
@@ -49,6 +56,7 @@ async function insertBooking(client, actor, input, now) {
     backdrop: await catalog.findBackdrop(input.backdropId),
     eventDate: input.eventDate,
     pkg: input.package,
+    eventLocation: input.eventLocation,
     today: businessDate(now),
   });
   // throws BoothUnavailable if the booth is already taken that date

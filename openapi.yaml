@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Lumeo Booth API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Booking and deposit service for Lumeo photobooth rentals.
 
@@ -227,6 +227,10 @@ paths:
         and nothing runs again. That includes errors: if the first attempt got 409, the
         retry gets the same 409 even if the date has freed up since. Use a new key for a
         new attempt.
+
+        `eventLocation` was added later as a backward-compatible change: it is optional in
+        the request and a new nullable field in the response, so existing clients keep
+        working without changes. It is part of what "the same body" means for a retry.
       operationId: createBooking
       security:
         - BearerAuth: []
@@ -272,7 +276,8 @@ paths:
           description: |
             The request is well formed but not acceptable. `code` is one of
             `booth_not_bookable`, `backdrop_not_available`, `invalid_package`,
-            `invalid_event_date`, `idempotency_key_required` or `idempotency_key_reused`.
+            `invalid_event_date`, `invalid_event_location`, `idempotency_key_required` or
+            `idempotency_key_reused`.
           headers:
             Idempotent-Replayed: { $ref: "#/components/headers/IdempotentReplayed" }
           content:
@@ -485,6 +490,14 @@ components:
         package:
           type: string
           enum: [digital_only, digital_plus_prints]
+        eventLocation:
+          type: string
+          maxLength: 200
+          description: |
+            Optional. The address or venue of the event, at most 200 characters after
+            trimming. Blank counts as not given. Added later as a backward-compatible change,
+            so clients that don't send it get the same behaviour as before.
+          example: 1234 Rue Sainte-Catherine O, Montréal
 
     Booking:
       type: object
@@ -499,6 +512,13 @@ components:
         package:
           type: string
           enum: [digital_only, digital_plus_prints]
+        eventLocation:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: |
+            Null when no location was given. Added later as a backward-compatible change, so
+            it's not in `required`: a replay of a booking made before the change may not have it.
         status:
           type: string
           enum: [pending_payment, confirmed, cancelled]
@@ -534,6 +554,7 @@ components:
                 - backdrop_not_available
                 - invalid_package
                 - invalid_event_date
+                - invalid_event_location
                 - idempotency_key_required
                 - idempotency_key_reused
                 - invalid_email

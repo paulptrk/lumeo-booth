@@ -6,7 +6,7 @@ import * as session from "./session.js";
 import { describe, money } from "./format.js";
 import { $, el, messageRow } from "./dom.js";
 
-const COLUMNS = 9;
+const COLUMNS = 10;
 
 function row(b) {
   const cancelButton = b.status === "cancelled" ? "" : el("button", { onclick: () => cancel(b.id) }, "Cancel");
@@ -17,6 +17,7 @@ function row(b) {
     el("td", {}, b.backdropId),
     el("td", {}, b.eventDate),
     el("td", {}, b.package),
+    el("td", {}, b.eventLocation ?? "—"),
     el("td", {}, el("span", { class: `pill status-${b.status}` }, b.status)),
     el("td", {}, money(b.depositCents)),
     el("td", {}, cancelButton));

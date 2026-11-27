@@ -3,6 +3,7 @@
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { pool } from "../../src/db/pool.js";
 import * as service from "../../src/services/bookingService.js";
 import {
@@ -105,6 +106,67 @@ test("a validation error is replayed too", async () => {
     assert.equal(err.replayed, true);
     return true;
   });
+});
+
+// eventLocation was added later, so a client that doesn't send it must see no change
+
+test("a booking with a location returns it, trimmed", async () => {
+  const { booking } = await service.createBooking(ana, { ...input("2098-04-01"), eventLocation: " Old Port " }, key(), now);
+  assert.equal(booking.eventLocation, "Old Port");
+  assert.equal((await service.getBooking(ana, booking.id)).eventLocation, "Old Port");
+});
+
+test("a booking without a location (old client) gets null", async () => {
+  const { booking } = await service.createBooking(ana, input("2098-04-02"), key(), now);
+  assert.equal(booking.eventLocation, null);
+});
+
+test("same key with a different location is rejected", async () => {
+  const k = `key-6-${run}`;
+  await service.createBooking(ana, { ...input("2098-04-03"), eventLocation: "Old Port" }, k, now);
+  await assert.rejects(
+    service.createBooking(ana, { ...input("2098-04-03"), eventLocation: "Plateau" }, k, now),
+    IdempotencyKeyReused
+  );
+  // adding a location to a request that had none is a different body too
+  const k2 = `key-7-${run}`;
+  await service.createBooking(ana, input("2098-04-04"), k2, now);
+  await assert.rejects(
+    service.createBooking(ana, { ...input("2098-04-04"), eventLocation: "Plateau" }, k2, now),
+    IdempotencyKeyReused
+  );
+});
+
+test("same key with no location (blank or missing) still replays like before", async () => {
+  const k = `key-8-${run}`;
+  const first = await service.createBooking(ana, input("2098-04-05"), k, now);
+  const again = await service.createBooking(ana, input("2098-04-05"), k, now);
+  const blank = await service.createBooking(ana, { ...input("2098-04-05"), eventLocation: "  " }, k, now);
+  const nul = await service.createBooking(ana, { ...input("2098-04-05"), eventLocation: null }, k, now);
+  for (const r of [again, blank, nul]) {
+    assert.equal(r.replayed, true);
+    assert.equal(r.booking.id, first.booking.id);
+  }
+});
+
+// a key saved before eventLocation existed: hashed the old way, and its stored
+// booking has no eventLocation field. a retry of that request must still replay
+test("a key saved before the change still replays", async () => {
+  const k = `key-9-${run}`;
+  const body = input("2098-04-06");
+  const oldHash = crypto
+    .createHash("sha256")
+    .update(JSON.stringify([body.boothId, body.backdropId, body.eventDate, body.package]))
+    .digest("hex");
+  const oldBooking = { id: "1", customerId: String(ana.id), boothId: body.boothId, eventDate: body.eventDate };
+  await pool.query(
+    "INSERT INTO idempotency_keys (customer_id, key, request_hash, outcome) VALUES ($1, $2, $3, $4)",
+    [ana.id, k, oldHash, { booking: oldBooking }]
+  );
+
+  const retry = await service.createBooking(ana, body, k, now);
+  assert.equal(retry.replayed, true);
+  assert.deepEqual(retry.booking, oldBooking);
 });
 
 test("customers only see their own bookings, staff see all", async () => {

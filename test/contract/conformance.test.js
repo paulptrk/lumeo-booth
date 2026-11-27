@@ -211,6 +211,23 @@ test("POST /bookings: 201, then the date shows as taken", async () => {
   assert.equal(taken.body.available, false);
 });
 
+test("POST /bookings: with an eventLocation it's stored and returned, without one it's null", async () => {
+  const withLocation = await call("POST", "/bookings", {
+    user: ana,
+    body: newBooking("2094-05-01", { eventLocation: "  Old Port, Montréal  " }),
+  });
+  assert.equal(withLocation.status, 201);
+  assert.equal(withLocation.body.eventLocation, "Old Port, Montréal");
+
+  const fetched = await call("GET", "/bookings/{id}", { path: `/bookings/${withLocation.body.id}`, user: ana });
+  assert.equal(fetched.body.eventLocation, "Old Port, Montréal");
+
+  // an old client that doesn't know the field
+  const without = await call("POST", "/bookings", { user: ana, body: newBooking("2094-05-02") });
+  assert.equal(without.status, 201);
+  assert.equal(without.body.eventLocation, null);
+});
+
 test("POST /bookings: same date again is 409 booth_unavailable", async () => {
   await call("POST", "/bookings", { user: ana, body: newBooking("2094-03-02") });
   const second = await call("POST", "/bookings", { user: kim, body: newBooking("2094-03-02") });
@@ -267,6 +284,8 @@ test("POST /bookings: validation errors are 422 with the right code", async () =
     [newBooking("2094-02-31"), "invalid_event_date"],
     [newBooking("2094-03-06", { boothId: "nope" }), "booth_not_bookable"],
     [newBooking("2094-03-06", { backdropId: "nope" }), "backdrop_not_available"],
+    [newBooking("2094-03-06", { eventLocation: "a".repeat(201) }), "invalid_event_location"],
+    [newBooking("2094-03-06", { eventLocation: 42 }), "invalid_event_location"],
     [{}, "booth_not_bookable"],
   ];
   for (const [body, code] of cases) {

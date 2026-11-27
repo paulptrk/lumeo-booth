@@ -7,6 +7,7 @@ import {
   BackdropNotAvailable,
   InvalidPackage,
   InvalidEventDate,
+  InvalidEventLocation,
   BookingCancelled,
 } from "../../src/domain/errors.js";
 
@@ -55,6 +56,30 @@ test("create rejects past, today, and invalid dates", () => {
   assert.throws(() => newBooking({ eventDate: today }), InvalidEventDate);
   assert.throws(() => newBooking({ eventDate: "2026-02-31" }), InvalidEventDate);
   assert.throws(() => newBooking({ eventDate: "next friday" }), InvalidEventDate);
+});
+
+test("event location is trimmed", () => {
+  assert.equal(newBooking({ eventLocation: "  Hotel Bonaventure, Montréal  " }).eventLocation, "Hotel Bonaventure, Montréal");
+});
+
+test("missing or blank event location is null", () => {
+  assert.equal(newBooking().eventLocation, null);
+  assert.equal(newBooking({ eventLocation: null }).eventLocation, null);
+  assert.equal(newBooking({ eventLocation: "" }).eventLocation, null);
+  assert.equal(newBooking({ eventLocation: "   " }).eventLocation, null);
+});
+
+test("event location over 200 characters is rejected, 200 is fine", () => {
+  assert.equal(newBooking({ eventLocation: "a".repeat(200) }).eventLocation.length, 200);
+  // the limit is checked after trimming
+  assert.equal(newBooking({ eventLocation: ` ${"a".repeat(200)} ` }).eventLocation.length, 200);
+  assert.throws(() => newBooking({ eventLocation: "a".repeat(201) }), InvalidEventLocation);
+});
+
+test("event location that isn't a string is rejected", () => {
+  for (const bad of [123, true, {}, ["x"]]) {
+    assert.throws(() => newBooking({ eventLocation: bad }), InvalidEventLocation);
+  }
 });
 
 test("businessDate is the date in montréal, not in UTC", () => {

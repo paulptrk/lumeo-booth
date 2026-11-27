@@ -30,7 +30,7 @@ async function makeUser(client, email) {
   return rows[0].id;
 }
 
-async function makeBooking(client, customerId, eventDate = "2099-01-01") {
+async function makeBooking(client, customerId, eventDate = "2099-01-01", eventLocation) {
   const catalog = new CatalogRepository(client);
   return Booking.create({
     customerId,
@@ -38,6 +38,7 @@ async function makeBooking(client, customerId, eventDate = "2099-01-01") {
     backdrop: await catalog.findBackdrop("backdrop_pillowcase_blue"),
     eventDate,
     pkg: "digital_only",
+    eventLocation,
     today: "2026-11-10",
   });
 }
@@ -55,6 +56,20 @@ test("insert then findById gives back the same booking", async () => {
     assert.equal(found.eventDate, "2099-01-01");
     assert.equal(found.boothId, "booth_dslr_01");
     assert.equal(String(found.customerId), String(userId));
+  });
+});
+
+test("event location goes in and comes back out, null when not given", async () => {
+  await inRollback(async (client) => {
+    const repo = new BookingRepository(client);
+    const userId = await makeUser(client, "loc@test.com");
+
+    const withLocation = await repo.insert(await makeBooking(client, userId, "2099-01-01", "Old Port, Montréal"));
+    assert.equal(withLocation.eventLocation, "Old Port, Montréal");
+    assert.equal((await repo.findById(withLocation.id)).eventLocation, "Old Port, Montréal");
+
+    const without = await repo.insert(await makeBooking(client, userId, "2099-01-02"));
+    assert.equal((await repo.findById(without.id)).eventLocation, null);
   });
 });
 

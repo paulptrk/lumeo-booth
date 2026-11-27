@@ -12,6 +12,7 @@ import {
   BackdropNotAvailable,
   InvalidPackage,
   InvalidEventDate,
+  InvalidEventLocation,
   BookingCancelled,
 } from "./errors.js";
 
@@ -22,6 +23,7 @@ export const CANCELLED = "cancelled";
 export const STAFF = "staff";
 export const PACKAGES = ["digital_only", "digital_plus_prints"];
 export const DEPOSIT_CENTS = 15000;
+export const EVENT_LOCATION_MAX = 200;
 
 // lumeo runs in montréal, so "today" is the date there, not in UTC (at 8 pm in
 // montréal it is already tomorrow in UTC). America/Toronto is the IANA zone
@@ -48,6 +50,17 @@ export function isValidDate(value) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
+// optional. missing or blank -> null, otherwise trimmed. added after the first
+// version of the api, so old clients just don't send it
+export function normalizeEventLocation(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") throw new InvalidEventLocation();
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  if (trimmed.length > EVENT_LOCATION_MAX) throw new InvalidEventLocation();
+  return trimmed;
+}
+
 export class Booking {
   constructor({
     id = null,
@@ -56,6 +69,7 @@ export class Booking {
     backdropId,
     eventDate,
     pkg,
+    eventLocation = null,
     status = PENDING_PAYMENT,
     depositCents = DEPOSIT_CENTS,
     createdAt = null,
@@ -67,6 +81,7 @@ export class Booking {
     this.backdropId = backdropId;
     this.eventDate = eventDate;
     this.pkg = pkg;
+    this.eventLocation = eventLocation;
     this.status = status;
     this.depositCents = depositCents;
     this.createdAt = createdAt;
@@ -74,11 +89,12 @@ export class Booking {
   }
 
   // booth and backdrop are loaded by the repository and passed in
-  static create({ customerId, booth, backdrop, eventDate, pkg, today }) {
+  static create({ customerId, booth, backdrop, eventDate, pkg, eventLocation, today }) {
     if (!booth || !booth.active) throw new BoothNotBookable();
     if (!backdrop || !backdrop.active) throw new BackdropNotAvailable();
     if (!PACKAGES.includes(pkg)) throw new InvalidPackage();
     if (!isValidDate(eventDate) || eventDate <= today) throw new InvalidEventDate();
+    const location = normalizeEventLocation(eventLocation);
 
     return new Booking({
       customerId,
@@ -86,6 +102,7 @@ export class Booking {
       backdropId: backdrop.id,
       eventDate,
       pkg,
+      eventLocation: location,
     });
   }
 

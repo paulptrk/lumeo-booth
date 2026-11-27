@@ -64,6 +64,12 @@ export class InvalidEventDate extends DomainError {
   }
 }
 
+export class InvalidEventLocation extends DomainError {
+  constructor() {
+    super("invalid_event_location", "Event location must be text of at most 200 characters");
+  }
+}
+
 export class BookingCancelled extends DomainError {
   constructor() {
     super("booking_cancelled", "This booking was cancelled");

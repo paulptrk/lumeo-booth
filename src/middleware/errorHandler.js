@@ -13,6 +13,7 @@ export const STATUS = {
   backdrop_not_available: 422,
   invalid_package: 422,
   invalid_event_date: 422,
+  invalid_event_location: 422,
   idempotency_key_required: 422,
   idempotency_key_reused: 422,
   invalid_email: 422,

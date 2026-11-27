@@ -105,13 +105,31 @@ npm run dev            # http://localhost:3000
 | GET | `/docs` | no | Swagger UI |
 | GET | `/openapi.yaml` | no | the raw spec |
 
-POST body: `{ "boothId", "backdropId", "eventDate", "package" }`
+POST body: `{ "boothId", "backdropId", "eventDate", "package" }`, plus an optional `"eventLocation"` (see below)
 
 **API contract:** [openapi.yaml](openapi.yaml) is the source of truth. With the server running, browse it at http://localhost:3000/docs (Swagger UI, use "Authorize" and paste a token from `POST /auth/login`) or fetch the raw file from http://localhost:3000/openapi.yaml.
 
 **Auth:** `POST /auth/register` (always creates a customer) and `POST /auth/login` return a signed JWT. Send it as `Authorization: Bearer <token>` on every `/bookings` route. `src/middleware/jwtAuth.js` checks the token and loads the user from the `users` table, so the role (customer or staff) comes from `users.role`, never from the request or the token. A missing, invalid or expired token returns 401 `unauthenticated`. `JWT_SECRET` (32+ characters) must be set in `.env`.
 
 Dev logins created by the seed: `customer@lumeo.dev` and `staff@lumeo.dev`, password `dev-password-123`.
+
+## Contract changes
+
+### 1.1.0: `eventLocation` on bookings
+
+Bookings can now have an event location (the address or venue), text of at most 200 characters.
+
+- **Request:** `POST /bookings` takes an optional `eventLocation`. It's trimmed, and a blank one counts as not given. Over 200 characters or not a string is 422 `invalid_event_location`.
+- **Response:** every booking has a new `eventLocation` field, a string or `null`.
+
+It's backward-compatible (additive only):
+
+- The field is optional in the request, so old clients that never send it still get exactly the same behaviour.
+- The response only gains a nullable field. Nothing was renamed, removed or made stricter, and clients ignore fields they don't know.
+- The database change is migration `004_add_event_location.sql`, which adds a nullable `event_location` column. Old rows just have `NULL`, and old code that doesn't know the column keeps working.
+- `eventLocation` isn't in the response's `required` list, because an idempotency replay of a booking made before the change returns the stored body, which doesn't have the field.
+
+The idempotency hash includes the location, so reusing a key with a different location is 422 `idempotency_key_reused`. When no location is given the hash is the same 4 fields as before, so retrying an old request still matches its stored key.
 
 ## Project structure
 

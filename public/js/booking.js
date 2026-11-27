@@ -14,14 +14,18 @@ export function bookingInput(date = $("date").value) {
   return input;
 }
 
-function fillSelect(select, items) {
+// the dslr is lumeo's main booth, so it's picked first (the api lists booths by id)
+const DEFAULT_BOOTH = "booth_dslr_01";
+
+function fillSelect(select, items, selected) {
   const list = Array.isArray(items) ? items : [];
   select.replaceChildren(...list.map((item) => el("option", { value: item.id }, item.name)));
+  if (list.some((item) => item.id === selected)) select.value = selected;
 }
 
 async function loadCatalog() {
   const [booths, backdrops] = await Promise.all([api.listBooths(), api.listBackdrops()]);
-  fillSelect($("booth"), booths.body);
+  fillSelect($("booth"), booths.body, DEFAULT_BOOTH);
   fillSelect($("backdrop"), backdrops.body);
 }
 

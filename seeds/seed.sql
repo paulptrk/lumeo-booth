@@ -1,9 +1,10 @@
--- the DSLR booth is the one lumeo actually owns. the others are future inventory, kept inactive for now
+-- all four booth types can be booked. databases seeded before this get them
+-- switched on by migration 005
 INSERT INTO booths (id, name, type, base_price_cents, active) VALUES
   ('booth_dslr_01',   'DSLR Booth',   'dslr',   45000, true),
-  ('booth_ipad_01',   'iPad Booth',   'ipad',   35000, false),
-  ('booth_360_01',    '360 Booth',    '360',    60000, false),
-  ('booth_mirror_01', 'Mirror Booth', 'mirror', 55000, false)
+  ('booth_ipad_01',   'iPad Booth',   'ipad',   35000, true),
+  ('booth_360_01',    '360 Booth',    '360',    60000, true),
+  ('booth_mirror_01', 'Mirror Booth', 'mirror', 55000, true)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO backdrops (id, name) VALUES

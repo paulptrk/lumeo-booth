@@ -2,7 +2,7 @@
 // no dom code here. every call goes through request(), which adds the bearer token
 // and Idempotency-Key and tells listeners about the call (the request log).
 //
-// each function resolves to { method, path, key, status, body, replayed, ms }.
+// each function resolves to { method, path, key, status, body, replayed, requestId, ms }.
 // it never throws: a network failure comes back as status 0.
 
 import * as session from "./session.js";
@@ -13,20 +13,25 @@ export function onRequest(fn) {
   listeners.push(fn);
 }
 
-// quiet: background calls (lists, health) that shouldn't fill the request log
-async function request(method, path, { body, key, quiet = false } = {}) {
+// quiet: background calls (lists, health) that shouldn't fill the request log.
+// token: leave it out to use the signed-in user's token, null to send none,
+// or a string to send that one instead (the security checks use this)
+async function request(method, path, { body, key, quiet = false, token } = {}) {
+  const sent = token === undefined ? session.token() : token;
   const headers = {};
-  if (session.token()) headers.Authorization = `Bearer ${session.token()}`;
+  if (sent) headers.Authorization = `Bearer ${sent}`;
   if (key) headers["Idempotency-Key"] = key;
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   const started = performance.now();
-  const result = { method, path, key, status: 0, body: null, replayed: false, ms: 0 };
+  const result = { method, path, key, status: 0, body: null, replayed: false, requestId: null, ms: 0 };
   try {
     const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await res.text();
     result.status = res.status;
     result.replayed = res.headers.get("Idempotent-Replayed") === "true";
+    // shown in the log once the server sends a correlation id
+    result.requestId = res.headers.get("X-Request-Id") ?? res.headers.get("X-Correlation-Id");
     result.body = parseJson(text);
   } catch (err) {
     result.body = { error: { code: "network", message: err.message } };
@@ -34,8 +39,9 @@ async function request(method, path, { body, key, quiet = false } = {}) {
   result.ms = Math.round(performance.now() - started);
 
   if (!quiet) for (const fn of listeners) fn(result);
-  // the token expired or its user is gone: sign out instead of failing every call
-  if (result.status === 401 && session.token() && !path.startsWith("/auth/")) session.clear();
+  // our own token expired or its user is gone: sign out instead of failing every call.
+  // a 401 for a token we sent on purpose (no token, forged) keeps us signed in
+  if (result.status === 401 && sent && sent === session.token() && !path.startsWith("/auth/")) session.clear();
   return result;
 }
 
@@ -61,4 +67,6 @@ export const availability = (boothId, date) => request("GET", `/booths/${enc(boo
 
 export const createBooking = (input, key) => request("POST", "/bookings", { body: input, key });
 export const listBookings = () => request("GET", "/bookings", { quiet: true });
+export const listBookingsWith = (token) => request("GET", "/bookings", { token });
+export const getBooking = (id) => request("GET", `/bookings/${enc(id)}`);
 export const cancelBooking = (id) => request("PATCH", `/bookings/${enc(id)}/cancel`);

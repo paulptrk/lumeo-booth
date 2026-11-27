@@ -3,25 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
 <title>Lumeo Booth</title>
 <!-- demo front end for testing the api by hand. markup only: styles are in
      styles.css and the behaviour is in js/ (start at js/main.js). no build step, no libraries -->
+<!-- same fonts as the lumeo website: inter for text, outfit for headings -->
+<link rel="icon" href="favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600&display=swap">
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<header>
-  <h1>Lumeo Booth <span class="subtitle">demo console</span></h1>
-  <nav>
-    <span id="health" class="pill muted">checking…</span>
-    <span id="who" class="muted">signed out</span>
-    <a href="/docs">API docs</a>
-  </nav>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header on-navy">
+  <div class="bar">
+    <a class="wordmark" href="/" aria-label="Lumeo Booth demo console, home">
+      <img class="logo" src="brand/lumeo-logo-white.png" alt="Lumeo Photobooth">
+      <span class="wordmark-tag">Demo console</span>
+    </a>
+    <div class="header-meta">
+      <span id="health" class="pill muted" role="status">checking…</span>
+      <span id="who" class="muted">signed out</span>
+      <a class="btn-outline" href="/docs">API docs</a>
+    </div>
+  </div>
 </header>
 
-<main>
-  <section>
-    <h2>1. Sign in</h2>
+<main id="main">
+<!-- left: things you click. right: what the server did (stays in view on desktop) -->
+<div class="col col-actions">
+  <section aria-labelledby="t-auth">
+    <h2 id="t-auth"><span class="step" aria-hidden="true">1</span> Sign in</h2>
     <p class="hint">Gets a JWT from <code>POST /auth/login</code> or <code>/auth/register</code> and sends it as <code>Authorization: Bearer …</code> on every booking call.</p>
     <div class="actions first">
       <button data-dev="customer@lumeo.dev">Dev customer</button>
@@ -36,11 +51,11 @@
       <button id="register">Register</button>
       <button id="logout">Log out</button>
     </div>
-    <div class="result" id="auth-result"></div>
+    <div class="result" id="auth-result" aria-live="polite"></div>
   </section>
 
-  <section>
-    <h2>2. Book a booth</h2>
+  <section aria-labelledby="t-book">
+    <h2 id="t-book"><span class="step" aria-hidden="true">2</span> Book a booth</h2>
     <p class="hint">Clicking <b>Book</b> again with the same key is a retry: the server replays the first result (marked <code>Idempotent-Replayed</code>). Change the body but keep the key and it is rejected.</p>
     <div class="row">
       <div><label for="booth">Booth</label><select id="booth"></select></div>
@@ -57,11 +72,23 @@
       <button id="check">Check availability</button>
       <button class="primary" id="book">Book</button>
     </div>
-    <div class="result" id="book-result"></div>
+    <div class="result" id="book-result" aria-live="polite"></div>
   </section>
 
-  <section>
-    <h2>3. Race for one date</h2>
+  <section aria-labelledby="t-security">
+    <h2 id="t-security"><span class="step" aria-hidden="true">3</span> Security checks</h2>
+    <p class="hint">Requests the server has to refuse. <b>No token</b> and <b>Forged token</b> (your token with the role edited to staff, signature left as is) should both get 401. Sign in as a customer and open someone else's booking to get 403.</p>
+    <div class="actions first">
+      <button id="no-token">No token</button>
+      <button id="forged-token">Forged token</button>
+    </div>
+    <label for="view-id">Booking id</label>
+    <div class="row"><input id="view-id" class="mono" inputmode="numeric" placeholder="e.g. 1"><button id="view-booking" class="fixed">View booking</button></div>
+    <div class="result" id="security-result" aria-live="polite"></div>
+  </section>
+
+  <section aria-labelledby="t-race">
+    <h2 id="t-race"><span class="step" aria-hidden="true">4</span> Race for one date</h2>
     <p class="hint">Fires every request at once for the same booth and date. Different keys: expect one 201 and the rest 409. Same key: expect all 201, one created and the rest replays. Browsers open at most 6 connections per site, so the <code>npm run demo:concurrency</code> script is the stronger proof.</p>
     <div class="row">
       <div><label for="race-date">Date</label><input id="race-date" type="date"></div>
@@ -73,23 +100,47 @@
       <option value="same">the same key for all (one client retrying)</option>
     </select>
     <div class="actions"><button class="primary" id="race">Fire at once</button><button id="race-date-new">New date</button></div>
-    <div class="result" id="race-summary"></div>
+    <div class="result" id="race-summary" aria-live="polite"></div>
     <div class="scroll"><table id="race-table" hidden><thead><tr><th>#</th><th>status</th><th>result</th><th>ms</th></tr></thead><tbody></tbody></table></div>
   </section>
+</div>
 
-  <section class="wide">
-    <h2>4. Bookings</h2>
+<div class="col col-results">
+  <section aria-labelledby="t-bookings">
+    <div class="section-head">
+      <h2 id="t-bookings">Bookings</h2>
+      <div class="head-controls">
+        <label class="check"><input id="live" type="checkbox" checked> Live</label>
+        <button id="refresh">Refresh</button>
+      </div>
+    </div>
     <p class="hint">Customers see their own, staff see everyone's (decided by the server from the user's role in the database).</p>
-    <div class="actions first"><button id="refresh">Refresh</button></div>
-    <div class="scroll"><table id="bookings"><thead><tr><th>id</th><th>customer</th><th>booth</th><th>backdrop</th><th>date</th><th>package</th><th>status</th><th>deposit</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table id="bookings"><thead><tr><th>id</th><th>customer</th><th>booth</th><th>backdrop</th><th>date</th><th>package</th><th>status</th><th>deposit</th><th><span class="sr-only">actions</span></th></tr></thead><tbody></tbody></table></div>
   </section>
 
-  <section class="wide">
-    <h2>Request log</h2>
+  <section aria-labelledby="t-log">
+    <div class="section-head">
+      <h2 id="t-log">Request log</h2>
+      <button id="log-clear">Clear</button>
+    </div>
     <p class="hint">Every call this page made, newest first. Click one to see the response body.</p>
     <div id="log"></div>
   </section>
+</div>
 </main>
+
+<footer class="site-footer on-navy">
+  <div class="bar">
+    <div>
+      <img class="logo" src="brand/lumeo-logo-white.png" alt="Lumeo Photobooth">
+      <p class="footer-note">Booking API demo · SOEN 387</p>
+    </div>
+    <ul class="footer-links">
+      <li><a href="/docs">API docs</a></li>
+      <li><a href="/health">/health</a></li>
+    </ul>
+  </div>
+</footer>
 
 </body>
 </html>

@@ -12,13 +12,17 @@ function entry(result) {
     el("code", {}, `${result.method} ${result.path}`),
     result.replayed ? el("span", { class: "pill muted" }, "Idempotent-Replayed") : "",
     el("span", { class: "muted" }, describe(result)),
-    el("span", { class: "muted" }, `${result.ms} ms`));
-  const keyLine = result.key ? `Idempotency-Key: ${result.key}\n\n` : "";
-  return el("details", {}, summary, el("pre", {}, keyLine + JSON.stringify(result.body, null, 2)));
+    el("span", { class: "muted" }, `${result.ms} ms`),
+    result.requestId ? el("span", { class: "mono muted", title: "correlation id" }, result.requestId) : "");
+  const keyLine = result.key ? `Idempotency-Key: ${result.key}\n` : "";
+  const idLine = result.requestId ? `X-Request-Id: ${result.requestId}\n` : "";
+  const headers = keyLine + idLine ? `${keyLine}${idLine}\n` : "";
+  return el("details", {}, summary, el("pre", {}, headers + JSON.stringify(result.body, null, 2)));
 }
 
 export function initLog() {
   const log = $("log");
+  $("log-clear").onclick = () => log.replaceChildren();
   onRequest((result) => {
     log.prepend(entry(result));
     while (log.children.length > MAX_ENTRIES) log.lastChild.remove();

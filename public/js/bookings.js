@@ -17,7 +17,7 @@ function row(b) {
     el("td", {}, b.backdropId),
     el("td", {}, b.eventDate),
     el("td", {}, b.package),
-    el("td", { class: b.status === "cancelled" ? "muted" : "" }, b.status),
+    el("td", {}, el("span", { class: `pill status-${b.status}` }, b.status)),
     el("td", {}, money(b.depositCents)),
     el("td", {}, cancelButton));
 }
@@ -37,8 +37,15 @@ async function cancel(id) {
   loadBookings();
 }
 
+// "live" reloads the table every few seconds, so status changes made by the
+// server in the background (like a payment going through) show up on their own
+const LIVE_MS = 3000;
+
 export function initBookings() {
   $("refresh").onclick = loadBookings;
   session.onChange(loadBookings);
+  setInterval(() => {
+    if ($("live").checked && session.token() && document.visibilityState === "visible") loadBookings();
+  }, LIVE_MS);
   loadBookings();
 }

@@ -5,7 +5,9 @@
 import crypto from "node:crypto";
 import { pool } from "../db/pool.js";
 import { withTransaction, withSavepoint } from "../db/transaction.js";
-import { Booking, businessDate, isValidDate, STAFF } from "../domain/booking.js";
+import { Booking, businessDate, holdEndsAt, isValidDate, STAFF } from "../domain/booking.js";
+import { Payment } from "../domain/payment.js";
+import { loadPaymentConfig } from "../config.js";
 import {
   DomainError,
   NotFound,
@@ -19,6 +21,10 @@ import { isId } from "../domain/ids.js";
 import { BookingRepository } from "../repositories/bookingRepository.js";
 import { CatalogRepository } from "../repositories/catalogRepository.js";
 import { IdempotencyRepository } from "../repositories/idempotencyRepository.js";
+import { PaymentRepository } from "../repositories/paymentRepository.js";
+import { OutboxRepository } from "../repositories/outboxRepository.js";
+
+const { holdMinutes } = loadPaymentConfig();
 
 // what the api sends back. keeps the domain object out of the response
 export function toBookingDto(b) {
@@ -34,6 +40,8 @@ export function toBookingDto(b) {
     depositCents: b.depositCents,
     createdAt: b.createdAt,
     cancelledAt: b.cancelledAt,
+    holdExpiresAt: b.holdExpiresAt ?? null,
+    cancellationReason: b.cancellationReason ?? null,
   };
 }
 
@@ -58,9 +66,17 @@ async function insertBooking(client, actor, input, now) {
     pkg: input.package,
     eventLocation: input.eventLocation,
     today: businessDate(now),
+    holdExpiresAt: holdEndsAt(now, holdMinutes),
   });
   // throws BoothUnavailable if the booth is already taken that date
-  return new BookingRepository(client).insert(booking);
+  const saved = await new BookingRepository(client).insert(booking);
+
+  // the deposit goes in the outbox in this same transaction: the booking and the
+  // job that charges it are saved together or not at all. nothing is sent to the
+  // provider here, the worker does that (src/services/paymentWorker.js)
+  const payment = await new PaymentRepository(client).insert(Payment.depositFor(saved));
+  await new OutboxRepository(client).enqueue(payment.id, now);
+  return saved;
 }
 
 // returns { booking, replayed }, or throws the attempt's error.

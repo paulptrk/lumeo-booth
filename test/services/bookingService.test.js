@@ -16,7 +16,9 @@ import {
   IdempotencyKeyReused,
 } from "../../src/domain/errors.js";
 
-const now = new Date("2026-11-10T12:00:00Z");
+// far in the future on purpose: the deposit jobs these tests create aren't due
+// until then, so a payment worker running against the same db leaves them alone
+const now = new Date("2090-11-10T12:00:00Z");
 const run = Date.now();
 let ana, kim, staff;
 

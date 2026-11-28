@@ -88,6 +88,30 @@ export class IdempotencyKeyReused extends DomainError {
   }
 }
 
+// admin and payment errors
+
+export class OutboxJobNotDead extends DomainError {
+  constructor() {
+    super("outbox_job_not_dead", "Only a job that gave up (dead) can be requeued");
+  }
+}
+
+export class InvalidProviderSettings extends DomainError {
+  constructor() {
+    super(
+      "invalid_provider_settings",
+      "failRate, timeoutRate and declineRate must be numbers from 0 to 1, latencyMs a whole number from 0 to 10000"
+    );
+  }
+}
+
+// the mock payment provider didn't answer. not the client's fault, so a 502
+export class PaymentProviderUnavailable extends DomainError {
+  constructor() {
+    super("payment_provider_unavailable", "The payment provider did not answer");
+  }
+}
+
 // auth errors
 
 export class InvalidEmail extends DomainError {

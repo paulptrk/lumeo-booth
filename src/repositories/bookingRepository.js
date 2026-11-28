@@ -9,7 +9,8 @@ const UNIQUE_VIOLATION = "23505";
 const ONE_PER_BOOTH_DATE = "bookings_one_active_per_booth_date";
 
 const COLUMNS = `id, customer_id, booth_id, backdrop_id, event_date, package,
-  event_location, status, deposit_amount_cents, created_at, cancelled_at`;
+  event_location, status, deposit_amount_cents, created_at, cancelled_at,
+  hold_expires_at, cancellation_reason`;
 
 function toBooking(row) {
   return new Booking({
@@ -24,6 +25,8 @@ function toBooking(row) {
     depositCents: row.deposit_amount_cents,
     createdAt: row.created_at,
     cancelledAt: row.cancelled_at,
+    holdExpiresAt: row.hold_expires_at,
+    cancellationReason: row.cancellation_reason,
   });
 }
 
@@ -38,8 +41,9 @@ export class BookingRepository {
     try {
       const { rows } = await this.db.query(
         `INSERT INTO bookings
-           (customer_id, booth_id, backdrop_id, event_date, package, event_location, status, deposit_amount_cents)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           (customer_id, booth_id, backdrop_id, event_date, package, event_location, status,
+            deposit_amount_cents, hold_expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING ${COLUMNS}`,
         [
           booking.customerId,
@@ -50,6 +54,7 @@ export class BookingRepository {
           booking.eventLocation,
           booking.status,
           booking.depositCents,
+          booking.holdExpiresAt,
         ]
       );
       return toBooking(rows[0]);
@@ -93,12 +98,28 @@ export class BookingRepository {
     return rows.length > 0;
   }
 
-  // only status and cancelled_at change after a booking is created
+  // pending bookings whose hold ran out by `now`, locked for the expiry sweep.
+  // SKIP LOCKED passes over a booking a payment is being finished for right now:
+  // the payment decides it, and if it's still pending the next sweep gets it.
+  // bookingIds narrows the sweep (tests use it to stay away from other data)
+  async lockExpiredHolds(now, { limit = 100, bookingIds = null } = {}) {
+    const { rows } = await this.db.query(
+      `SELECT ${COLUMNS} FROM bookings
+       WHERE status = 'pending_payment' AND hold_expires_at <= $1
+         AND ($3::bigint[] IS NULL OR id = ANY($3))
+       ORDER BY hold_expires_at
+       LIMIT $2
+       FOR UPDATE SKIP LOCKED`,
+      [now, limit, bookingIds]
+    );
+    return rows.map(toBooking);
+  }
+
+  // only the status and the cancel fields change after a booking is created
   async save(booking) {
-    await this.db.query("UPDATE bookings SET status = $2, cancelled_at = $3 WHERE id = $1", [
-      booking.id,
-      booking.status,
-      booking.cancelledAt,
-    ]);
+    await this.db.query(
+      "UPDATE bookings SET status = $2, cancelled_at = $3, cancellation_reason = $4 WHERE id = $1",
+      [booking.id, booking.status, booking.cancelledAt, booking.cancellationReason]
+    );
   }
 }

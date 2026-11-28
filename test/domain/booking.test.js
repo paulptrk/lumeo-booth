@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Booking, businessDate, CANCELLED, CONFIRMED, PENDING_PAYMENT, DEPOSIT_CENTS } from "../../src/domain/booking.js";
+import {
+  Booking,
+  businessDate,
+  holdEndsAt,
+  CANCELLED,
+  CONFIRMED,
+  PENDING_PAYMENT,
+  DEPOSIT_CENTS,
+} from "../../src/domain/booking.js";
 import {
   Forbidden,
   BoothNotBookable,
@@ -140,4 +148,69 @@ test("confirm payment moves pending to confirmed", () => {
   const b = newBooking();
   b.confirmPayment();
   assert.equal(b.status, CONFIRMED);
+});
+
+// the 15 minute hold
+
+const bookedAt = new Date("2026-11-10T12:00:00Z");
+const at = (minutes, ms = 0) => new Date(bookedAt.getTime() + minutes * 60_000 + ms);
+const held = () => newBooking({ holdExpiresAt: holdEndsAt(bookedAt) });
+
+test("the hold ends 15 minutes after booking", () => {
+  assert.equal(holdEndsAt(bookedAt).toISOString(), "2026-11-10T12:15:00.000Z");
+  assert.equal(held().isHoldExpired(at(15, -1)), false);
+  assert.equal(held().isHoldExpired(at(15)), true);
+});
+
+test("expire cancels a pending booking only once its hold has run out", () => {
+  const b = held();
+  assert.equal(b.expire(at(14)), false);
+  assert.equal(b.status, PENDING_PAYMENT);
+  assert.equal(b.expire(at(16)), true);
+  assert.equal(b.status, CANCELLED);
+  assert.equal(b.cancellationReason, "hold_expired");
+});
+
+test("a confirmed booking never expires", () => {
+  const b = held();
+  b.confirmPayment();
+  assert.equal(b.expire(at(60)), false);
+  assert.equal(b.status, CONFIRMED);
+});
+
+test("payment before the hold ends confirms the booking", () => {
+  const b = held();
+  assert.equal(b.acceptPayment(at(14)), true);
+  assert.equal(b.status, CONFIRMED);
+});
+
+test("payment after the hold ends is not accepted, even if no sweep ran yet", () => {
+  const b = held();
+  assert.equal(b.acceptPayment(at(15)), false);
+  assert.equal(b.status, CANCELLED);
+  assert.equal(b.cancellationReason, "hold_expired");
+});
+
+test("payment on a booking the customer cancelled is not accepted", () => {
+  const b = held();
+  b.cancel(owner, at(1));
+  assert.equal(b.acceptPayment(at(2)), false);
+  assert.equal(b.cancellationReason, "customer");
+});
+
+test("cancel records who cancelled", () => {
+  const b = held();
+  b.cancel(staff, at(1));
+  assert.equal(b.cancellationReason, "staff");
+});
+
+test("a declined card cancels a pending booking and leaves a cancelled one as it was", () => {
+  const b = held();
+  b.declinePayment(at(1));
+  assert.deepEqual([b.status, b.cancellationReason], [CANCELLED, "payment_declined"]);
+
+  const cancelled = held();
+  cancelled.cancel(owner, at(1));
+  cancelled.declinePayment(at(2));
+  assert.equal(cancelled.cancellationReason, "customer");
 });

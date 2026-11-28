@@ -529,6 +529,21 @@ components:
           format: date-time
           nullable: true
           description: Null unless the booking is cancelled
+        holdExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            When the unpaid hold runs out (15 minutes after booking by default). Only means
+            something while `status` is `pending_payment`. Added in 1.2.0, so it's not in
+            `required`: a replay of an older booking doesn't have it.
+        cancellationReason:
+          type: string
+          nullable: true
+          enum: [customer, staff, hold_expired, payment_declined, null]
+          description: |
+            Why the booking was cancelled. Null when it isn't cancelled, or when it was
+            cancelled before 1.2.0. Added in 1.2.0, so it's not in `required`.
 
     Error:
       type: object
@@ -560,6 +575,9 @@ components:
                 - invalid_email
                 - invalid_password
                 - email_taken
+                - outbox_job_not_dead
+                - invalid_provider_settings
+                - payment_provider_unavailable
                 - internal_error
             message: { type: string }
       example:

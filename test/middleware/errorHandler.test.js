@@ -19,9 +19,13 @@ const domainCodes = Object.values(errors)
   .filter((E) => E.prototype instanceof errors.DomainError)
   .map((E) => new E().code);
 
-test("every domain error is a 4xx, so a new one can't silently fall through", () => {
+// the one domain error that isn't the client's fault: the payment provider is down
+const UPSTREAM = { payment_provider_unavailable: 502 };
+
+test("every domain error is a 4xx (or a listed upstream 502), so a new one can't silently fall through", () => {
   for (const code of domainCodes) {
-    assert.ok(STATUS[code] >= 400 && STATUS[code] < 500, `${code} is missing from STATUS`);
+    if (UPSTREAM[code]) assert.equal(STATUS[code], UPSTREAM[code], code);
+    else assert.ok(STATUS[code] >= 400 && STATUS[code] < 500, `${code} is missing from STATUS`);
   }
 });
 

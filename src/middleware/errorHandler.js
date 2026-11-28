@@ -19,6 +19,9 @@ export const STATUS = {
   invalid_email: 422,
   invalid_password: 422,
   email_taken: 409,
+  outbox_job_not_dead: 409,
+  invalid_provider_settings: 422,
+  payment_provider_unavailable: 502,
 };
 
 function send(res, status, code, message) {

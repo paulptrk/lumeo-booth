@@ -5,7 +5,8 @@
 // like a real provider it dedupes by Idempotency-Key: the first call with a key
 // decides the result and stores it, and every later call with that key gets the
 // same result back (and only bumps the `calls` count), so a retried charge is
-// never charged twice. it keeps its records in its own table.
+// never charged twice. a key sent again with different details is refused (422),
+// like real providers do. it keeps its records in its own table.
 //
 // faults can be switched on to see the worker cope:
 //   failRate     answer 503 before doing anything (safe to retry)
@@ -104,13 +105,18 @@ export function createMockProvider({ db, settings = settingsFromEnv(), random = 
       if (random() < state.failRate) return res.status(503).json({ error: "temporarily unavailable (injected)" });
 
       const declined = kind === "charge" && random() < state.declineRate;
+      const target = kind === "refund" ? chargeId : reference;
       const op = await record({
         key,
         kind,
         amountCents,
-        reference: kind === "refund" ? chargeId : reference,
+        reference: target,
         status: declined ? "declined" : "succeeded",
       });
+      // the record is from an earlier call with this key. it must be the same request
+      if (op.kind !== kind || op.amount_cents !== amountCents || op.reference !== target) {
+        return res.status(422).json({ error: "this Idempotency-Key was used for a different request" });
+      }
 
       // done and stored, but the answer comes after the client has given up
       if (random() < state.timeoutRate) await sleep(hangMs);

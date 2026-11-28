@@ -144,11 +144,17 @@ worker          --lock the booking--> record the answer
 | Cancelled or expired before the charge was ever sent | the charge is `voided`, nothing is taken |
 
 - **Outbox.** The job is saved in the same transaction as the booking, so there's never a booking without its charge, or a charge for a booking that wasn't saved. `POST /bookings` never calls the provider.
-- **No double charges.** Each payment's idempotency key (`charge-booking-<id>`, `refund-payment-<id>`) is fixed when it's made and sent on every try.
+- **No double charges.** Each payment's idempotency key is made once, saved with it and sent on every try. A charge's key is `charge-booking-<id>-<random>` (the random part stops a reset database reusing a key), and its refund's is `refund-of-<that key>`. The mock refuses a key that comes back with different details.
 - **Timeout and backoff.** One provider call is up to 3 tries, each cut off after 2 s, with a growing wait between them. If all fail, the job runs again later: about 5 s, 10 s, 20 s and so on, at most 5 minutes apart.
-- **Never giving up on an unknown result.** Timeouts and 5xx answers are retried without limit, because the charge may have gone through and asking again is the only way to know. A job is `dead` only when the provider rejects the request itself (a 4xx). Staff can requeue it.
+- **Never giving up on an unknown result.** Timeouts and 5xx answers are retried without limit, because the charge may have gone through and asking again is the only way to know. So are 401, 403 and 404, which usually mean the setup is wrong. A job is `dead` only when the provider rejects the request itself (another 4xx, such as 400 or 422). Staff can requeue it.
 - **Crashes and several workers.** A worker takes a job with a 30 s lease (`FOR UPDATE SKIP LOCKED`). If it dies, the job comes back when the lease runs out.
 - **Races.** Cancel, the expiry sweep and recording a payment all lock the booking row, so they take turns.
+
+### Refund policy
+
+**Deposits are non-refundable once a booking is confirmed**, whether the customer or staff cancels it. Any exception is handled outside this system.
+
+A payment that arrives for a booking that was never confirmed (cancelled or expired first, even while the charge was on its way) is refunded automatically.
 
 ### Demo a late payment and refund
 
@@ -165,11 +171,15 @@ The settings are listed in [.env.example](.env.example). Inside Docker only `HOL
 This is a demo of the flow, not a production payment system:
 
 - There's no card or checkout step. The deposit is charged automatically.
-- Cancelling a booking that's already paid doesn't refund it. Only late payments are refunded.
 - "Too late" is judged by when the worker learns of the charge, so a charge made in time but confirmed after the hold ran out is refunded.
 - There are no provider webhooks and no reconciliation against the provider's records.
-- Nothing alerts anyone about dead or long-retrying jobs. They're only visible in the admin panel and the worker log.
-- The mock provider has no authentication. Docker doesn't publish its port.
+- Nothing alerts anyone about dead or long-retrying jobs. They're only visible in the admin panel (in red) and the worker log.
+- Retries have no end date. This relies on the provider remembering every idempotency key, which the mock does. Real providers may drop old keys, so a real integration would have to look the payment up before retrying an old one.
+- If the provider or the worker is down, bookings still unpaid when their hold runs out are cancelled.
+- The worker waits for a whole batch of jobs before starting the next one or checking for expired holds, so a slow provider delays both. This hasn't been load tested.
+- The worker healthcheck only shows that rounds are finishing. Docker doesn't restart an unhealthy container, and failing payments don't make it unhealthy.
+- The admin list stops at 100 payments, with no paging.
+- The mock provider has no authentication (Docker doesn't publish its port) and uses the app's database login. Any staff account can change its faults through `/admin`.
 
 ## Contract changes
 
@@ -178,6 +188,7 @@ This is a demo of the flow, not a production payment system:
 - `Booking` has two new nullable fields, `holdExpiresAt` and `cancellationReason`. Neither is in `required`, because a replay of an older booking doesn't have them.
 - New staff-only `/admin` endpoints, and three new error codes that only they return.
 - The request and status values of `POST /bookings` are unchanged. What's new is behaviour: a `pending_payment` booking now moves to `confirmed` or `cancelled` on its own, so a client shouldn't assume it stays pending. A replay still returns the stored first response.
+- Migration `007_one_charge_per_booking.sql` adds a unique index.
 - Migration `006_payments.sql` only adds nullable columns and new tables. It also gives older pending bookings a hold of 15 minutes from when they were made, so **the first sweep cancels them**.
 
 

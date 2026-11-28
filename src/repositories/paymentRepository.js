@@ -26,8 +26,8 @@ export class PaymentRepository {
     this.db = db;
   }
 
-  // the key is unique, so the same payment can't be made twice (one deposit per
-  // booking, one refund per charge). returns null if it already exists
+  // the key is unique, so there's one refund per charge: returns null if it already
+  // exists. (one deposit per booking is its own unique index, see migration 007)
   async insert(payment) {
     const { rows } = await this.db.query(
       `INSERT INTO payments (booking_id, kind, amount_cents, idempotency_key, status, refund_of)

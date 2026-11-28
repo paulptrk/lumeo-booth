@@ -12,6 +12,8 @@ export class ProviderError extends Error {
   }
 }
 
+const RETRYABLE = [401, 403, 404, 408, 429];
+
 // null when it isn't json (a proxy's html error page, an empty body)
 function parseJson(text) {
   try {
@@ -49,9 +51,10 @@ export function createPaymentProvider(baseUrl) {
       if (json === null) throw new ProviderError("provider sent an unreadable answer", { transient: true });
       return json;
     }
-    // 5xx, 408 and 429 are the provider's trouble and may pass. other 4xx mean our
-    // request is wrong, and sending it again won't change that
-    const transient = res.status >= 500 || res.status === 408 || res.status === 429;
+    // 5xx, 408 and 429 are the provider's trouble and may pass. 401, 403 and 404
+    // usually mean our setup is wrong (credentials, url), which gets fixed without
+    // touching the job. other 4xx mean this request is wrong and will stay wrong
+    const transient = res.status >= 500 || RETRYABLE.includes(res.status);
     throw new ProviderError(`provider answered ${res.status}: ${json?.error ?? text.slice(0, 200)}`, {
       transient,
       status: res.status,

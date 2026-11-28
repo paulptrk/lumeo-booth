@@ -19,7 +19,9 @@ info:
     **Payment.** A new booking is `pending_payment` and its deposit is charged in the
     background. It becomes `confirmed` when the charge goes through. It's cancelled if the
     card is declined, or if it isn't paid within 15 minutes (`cancellationReason` says which).
-    A charge that goes through after the booking was cancelled is refunded.
+    **Refunds.** Deposits are non-refundable once a booking is confirmed. A payment that
+    arrives for a booking that was never confirmed (it was cancelled or its hold ran out
+    first) is refunded.
 servers:
   - url: http://localhost:3000
     description: Local development
@@ -339,7 +341,8 @@ paths:
       summary: Cancel a booking
       description: |
         Allowed for the booking's owner and for staff. Cancelling frees the booth for that date.
-        Cancelling an already cancelled booking succeeds and changes nothing.
+        Cancelling an already cancelled booking succeeds and changes nothing. The deposit of a
+        `confirmed` booking is not refunded, whoever cancels it.
       operationId: cancelBooking
       security:
         - BearerAuth: []
@@ -713,7 +716,7 @@ components:
           enum: [pending, succeeded, declined, voided]
           description: "`voided`: the booking was cancelled before the charge was ever sent"
         amountCents: { type: integer, minimum: 0, example: 15000 }
-        idempotencyKey: { type: string, example: charge-booking-42 }
+        idempotencyKey: { type: string, example: charge-booking-42-0b7c2f1e-5a4d-4c8e-9f10-2d6a3b9e7c41 }
         providerRef: { type: string, nullable: true, description: The provider's id for it }
         refundOf: { type: string, nullable: true, description: For a refund, the charge's payment id }
         createdAt: { type: string, format: date-time }
@@ -748,7 +751,7 @@ components:
       required: [id, idempotencyKey, kind, amountCents, reference, status, calls, createdAt]
       properties:
         id: { type: string, example: ch_0f3a9c1d2b7e4a55 }
-        idempotencyKey: { type: string, example: charge-booking-42 }
+        idempotencyKey: { type: string, example: charge-booking-42-0b7c2f1e-5a4d-4c8e-9f10-2d6a3b9e7c41 }
         kind: { type: string, enum: [charge, refund] }
         amountCents: { type: integer, minimum: 0 }
         reference: { type: string, nullable: true }

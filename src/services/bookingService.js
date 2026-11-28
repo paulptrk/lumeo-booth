@@ -74,7 +74,7 @@ async function insertBooking(client, actor, input, now) {
   // the deposit goes in the outbox in this same transaction: the booking and the
   // job that charges it are saved together or not at all. nothing is sent to the
   // provider here, the worker does that (src/services/paymentWorker.js)
-  const payment = await new PaymentRepository(client).insert(Payment.depositFor(saved));
+  const payment = await new PaymentRepository(client).insert(Payment.depositFor(saved, crypto.randomUUID()));
   await new OutboxRepository(client).enqueue(payment.id, now);
   return saved;
 }

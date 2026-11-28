@@ -106,7 +106,7 @@ test("a booking queues exactly one deposit charge, and a replay doesn't add anot
     [rows[0].kind, rows[0].status, rows[0].job_status, rows[0].amount_cents],
     ["charge", "pending", "pending", 15000]
   );
-  assert.equal(rows[0].idempotency_key, `charge-booking-${booking.id}`);
+  assert.match(rows[0].idempotency_key, new RegExp(`^charge-booking-${booking.id}-[0-9a-f-]{36}$`));
   assert.equal(new Date(booking.holdExpiresAt).toISOString(), after_(15).toISOString());
 });
 
@@ -197,8 +197,8 @@ test("paid after the hold expired: the booking stays cancelled and the money is 
   assert.deepEqual([rows[1].status, rows[1].job_status], ["succeeded", "done"]);
   const refund = provider.calls.at(-1);
   assert.equal(refund.kind, "refund");
-  assert.equal(refund.idempotencyKey, `refund-payment-${rows[0].id}`);
-  assert.equal(refund.chargeId, provider.done.get(`charge-booking-${booking.id}`).id);
+  assert.equal(refund.idempotencyKey, `refund-of-${rows[0].idempotency_key}`);
+  assert.equal(refund.chargeId, provider.done.get(rows[0].idempotency_key).id);
 });
 
 test("a charge never sent for an expired booking is voided, not charged", async () => {
@@ -277,6 +277,38 @@ test("the expiry sweep cancels only unpaid bookings past their hold, and frees t
   assert.equal(rebooked.status, "pending_payment");
 });
 
+test("the database refuses a second deposit charge for a booking", async () => {
+  const booking = await book();
+  await assert.rejects(
+    pool.query(
+      "INSERT INTO payments (booking_id, kind, amount_cents, idempotency_key) VALUES ($1, 'charge', 15000, $2)",
+      [booking.id, `another-${run}`]
+    ),
+    { constraint: "payments_one_charge_per_booking" }
+  );
+});
+
+test("the mock refuses a key that comes back with different details", async () => {
+  const server = createMockProvider({
+    db: pool,
+    settings: { failRate: 0, timeoutRate: 0, declineRate: 0, latencyMs: 0 },
+  }).listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const provider = createPaymentProvider(`http://localhost:${server.address().port}`);
+  const request = { idempotencyKey: `reuse-${run}`, amountCents: 15000, reference: "1" };
+  try {
+    const first = await provider.charge(request);
+    assert.equal((await provider.charge(request)).id, first.id);
+    for (const changed of [{ amountCents: 1 }, { reference: "2" }]) {
+      await assert.rejects(provider.charge({ ...request, ...changed }), { status: 422, transient: false });
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    await pool.query("DELETE FROM mockpay_operations WHERE idempotency_key = $1", [request.idempotencyKey]);
+  }
+});
+
 // the real client against the real mock over http: a real timeout
 test("a real timeout after the provider charged: the retry doesn't charge twice", async () => {
   const mock = createMockProvider({
@@ -288,7 +320,7 @@ test("a real timeout after the provider charged: the retry doesn't charge twice"
   await new Promise((resolve) => server.once("listening", resolve));
   const provider = createPaymentProvider(`http://localhost:${server.address().port}`);
   const booking = await book();
-  const key = `charge-booking-${booking.id}`;
+  const key = (await paymentsOf(booking))[0].idempotency_key;
   const impatient = { ...config, call: { ...config.call, attempts: 2, timeoutMs: 250 } };
 
   try {

@@ -35,8 +35,15 @@ test("5xx, 408 and 429 are transient, even with a body that isn't json", async (
   }
 });
 
+test("setup errors (bad credentials, wrong url) are retried too", async () => {
+  for (const status of [401, 403, 404]) {
+    reply = answer(status, '{"error":"nope"}');
+    await assert.rejects(charge(), (err) => err.transient === true && err.status === status, `${status}`);
+  }
+});
+
 test("other 4xx are permanent", async () => {
-  for (const status of [400, 401, 404, 422]) {
+  for (const status of [400, 409, 422]) {
     reply = answer(status, '{"error":"bad request"}');
     await assert.rejects(charge(), (err) => err.transient === false, `${status}`);
   }

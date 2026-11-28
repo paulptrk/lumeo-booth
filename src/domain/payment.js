@@ -1,9 +1,9 @@
 // payment rules. no express, sql or http here.
 //
 // a payment is one thing we ask the provider to do: charge a booking's deposit,
-// or refund a charge. its idempotency key is fixed when it's made, from ids that
-// never change, and is sent on every retry, so a retry after a timeout can't
-// charge twice: the provider sees the same key and returns the first result.
+// or refund a charge. its idempotency key is fixed when it's made, saved with it,
+// and sent on every retry, so a retry after a timeout can't charge twice: the
+// provider sees the same key and returns the first result.
 //
 // status: pending -> succeeded, or for charges pending -> declined, or
 // pending -> voided (the booking was cancelled before we ever sent the charge)
@@ -41,24 +41,27 @@ export class Payment {
     this.updatedAt = updatedAt;
   }
 
-  // the deposit for a booking that's already saved (it needs the booking's id)
-  static depositFor(booking) {
+  // the deposit for a booking that's already saved (it needs the booking's id).
+  // unique is a random string: booking ids start over if the database is reset,
+  // and a key the provider has already seen would get that old charge's answer.
+  // it's passed in so nothing in the domain is random
+  static depositFor(booking, unique) {
     return new Payment({
       bookingId: booking.id,
       kind: CHARGE,
       amountCents: booking.depositCents,
-      idempotencyKey: `charge-booking-${booking.id}`,
+      idempotencyKey: `charge-booking-${booking.id}-${unique}`,
     });
   }
 
   // gives back a charge that went through. one refund per charge, so the key
-  // only depends on the charge
+  // only depends on the charge's key
   refund() {
     return new Payment({
       bookingId: this.bookingId,
       kind: REFUND,
       amountCents: this.amountCents,
-      idempotencyKey: `refund-payment-${this.id}`,
+      idempotencyKey: `refund-of-${this.idempotencyKey}`,
       refundOf: this.id,
     });
   }

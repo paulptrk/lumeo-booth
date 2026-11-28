@@ -12,6 +12,10 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
       # no default on purpose: a known secret would let anyone forge login tokens
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      # how long an unpaid booking is held. the worker logs the same value
+      HOLD_MINUTES: ${HOLD_MINUTES:-15}
+      # only the admin view calls the provider from the api
+      MOCKPAY_URL: http://mockpay:4000
     depends_on:
       db:
         condition: service_healthy
@@ -23,6 +27,47 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+
+  # sends the outbox's jobs to the payment provider and expires unpaid holds
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["node", "src/worker.js"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+      MOCKPAY_URL: http://mockpay:4000
+      HOLD_MINUTES: ${HOLD_MINUTES:-15}
+      PAYMENT_TIMEOUT_MS: ${PAYMENT_TIMEOUT_MS:-2000}
+    depends_on:
+      # the app runs the migrations, so wait until it's up
+      app:
+        condition: service_healthy
+    healthcheck:
+      # unhealthy if no round has finished in the last minute ($$ so the container runs it)
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/lumeo-worker-heartbeat -mmin -1)\""]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # the pretend payment provider. no port on the host: its /control endpoint has no
+  # login, so only the other containers can reach it (staff go through /admin)
+  mockpay:
+    build: .
+    restart: unless-stopped
+    command: ["node", "src/mockProvider/server.js"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+      MOCKPAY_PORT: 4000
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
   db:
     image: postgres:16

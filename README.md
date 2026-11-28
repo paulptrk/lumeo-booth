@@ -13,7 +13,9 @@ npm run up             # builds the image, starts db + app, applies migrations o
 npm run seed:docker    # sample booths, backdrops and dev users (run once, safe to repeat)
 ```
 
-Check it works: `GET http://localhost:3000/health` should return `{"status":"ok","db":"up"}`. Stop with `npm run down`, which stops both containers (data stays in the `pgdata` volume).
+Check it works: `GET http://localhost:3000/health` should return `{"status":"ok","db":"up"}`. Stop with `npm run down`, which stops the containers (data stays in the `pgdata` volume).
+
+This starts four containers: `app` (the api), `worker` (payments and hold expiry), `mockpay` (a pretend payment provider) and `db`. All four should be `healthy` in `docker compose ps`.
 
 - The app container needs port 3000. Stop `npm run dev` first, or the two will clash.
 - Inside the compose network the app reaches the database at `db:5432`. From your machine it is `localhost:5433` (what `.env` uses for `npm run dev` and `npm test`).
@@ -40,6 +42,7 @@ A plain page in [public/](public/): `index.html` (markup), `styles.css`, and ES 
 - **Book a booth** with a visible `Idempotency-Key`. Clicking Book again with the same key shows a replay; changing the body but keeping the key shows `idempotency_key_reused`. "Check availability" calls the availability endpoint.
 - **Race for one date** fires N bookings at once (different keys or the same key) and shows the statuses. Browsers open at most 6 connections per site, so `npm run demo:concurrency` remains the real proof.
 - **Bookings** lists what the server lets you see (customers their own, staff everything) with a Cancel button.
+- **Payments (staff)** appears when signed in as staff: every charge and refund with its outbox job, a **Requeue** button for dead jobs, and buttons that make the mock provider fail, time out or decline. See [Payments](#payments).
 - **Request log** shows every call with its status, error code and `Idempotent-Replayed` header.
 
 The page only calls the public api, so every rule is still enforced by the server.
@@ -54,7 +57,7 @@ It fires 10 `POST /bookings` at once for the same booth and date and expects exa
 
 ### Tests
 
-`npm test` (node's built-in test runner). Domain tests need no database. The service and contract tests need postgres running and create and delete their own test users. `test/contract/conformance.test.js` calls every endpoint and checks each response against `openapi.yaml`, and fails if a route exists in Express but not in the spec.
+`npm test` (node's built-in test runner). Domain, retry and provider client tests need no database. The service and contract tests need postgres running and create and delete their own test users. `test/contract/conformance.test.js` calls every endpoint and checks each response against `openapi.yaml`, and fails if a route exists in Express but not in the spec.
 
 ## Useful Docker commands
 
@@ -64,14 +67,16 @@ Run these from the project folder. The services are called `app` (the api) and `
 |---|---|
 | `docker compose ps` | Lists the containers and their state. `app` and `db` should both say `healthy`. |
 | `docker compose logs -f app` | Follows the api's log live (Ctrl+C stops following, not the app). Shows the migrations on startup and any server errors. Add `--tail 50` to start from the last 50 lines. |
+| `docker compose logs -f worker` | Follows the payment worker: one line per payment result, failed try and expired hold. |
 | `docker compose logs db` | The database's log. |
+| `docker compose stop worker` / `start worker` | Pauses and resumes payments and hold expiry. Queued jobs wait in the outbox. |
 | `docker compose restart app` | Restarts only the api. The data and the database are untouched. |
 | `docker compose up -d --build app` | Rebuilds the image after you change code and replaces the running api. (`npm run up` does this for both services.) |
 | `docker compose exec app sh` | Opens a shell inside the running api container (type `exit` to leave). `whoami` there shows `node`, not root. |
 | `docker compose exec db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'` | Opens a SQL prompt on the database, for example `select id, event_date, status from bookings order by id desc limit 5;`. Type `\q` to leave. |
 | `docker compose exec db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -c "select count(*) from bookings"'` | Runs one SQL statement and prints the result. |
 | `docker inspect -f '{{.State.Health.Status}}' lumeo-booth-app-1` | Prints the app's health (`healthy`, `unhealthy` or `starting`), the same check as `/health`. |
-| `docker compose down` | Stops and removes both containers. **Keeps the data** (`npm run down` is the same). |
+| `docker compose down` | Stops and removes the containers. **Keeps the data** (`npm run down` is the same). |
 | `docker compose down -v` | Same, but also **deletes the database volume**. Use it for a clean start; the next `npm run up` builds an empty database, so run `npm run seed:docker` again. |
 | `docker compose config` | Prints the compose file with your `.env` values filled in. A good way to see why compose refuses to start (a missing `POSTGRES_PASSWORD` or `JWT_SECRET` is reported here). It prints your real secrets, so don't paste its output anywhere or run it while sharing your screen. |
 
@@ -86,7 +91,11 @@ npm run db:up          # starts postgres in docker
 npm run migrate
 npm run seed
 npm run dev            # http://localhost:3000
+npm run mockpay        # in a second terminal: the payment provider on :4000
+npm run worker         # in a third: sends payments and expires holds
 ```
+
+Don't run these next to the Docker `worker`: both would take jobs from the same database. `docker compose stop worker app` first.
 
 ## API
 
@@ -101,6 +110,9 @@ npm run dev            # http://localhost:3000
 | PATCH | `/bookings/:id/cancel` | yes | owner or staff |
 | POST | `/auth/login` | no | `{email, password}`. 200 `{token}`, 401 wrong email or password, 422 missing or malformed fields |
 | POST | `/auth/register` | no | `{email, password}`. 201 `{token}`, 409 email taken, 422 bad email or password. Always creates a customer |
+| GET | `/admin/payments` | staff | up to 100 charges and refunds with their outbox jobs, unfinished first |
+| POST | `/admin/outbox/:id/requeue` | staff | send a `dead` job again with the same key, 409 if it isn't dead |
+| GET, PUT | `/admin/mock-provider` | staff | read the mock provider's records, set its faults. 502 if it's down |
 | GET | `/health` | no | `{"status":"ok","db":"up"}`, 503 if the db is down |
 | GET | `/docs` | no | Swagger UI |
 | GET | `/openapi.yaml` | no | the raw spec |
@@ -113,7 +125,61 @@ POST body: `{ "boothId", "backdropId", "eventDate", "package" }`, plus an option
 
 Dev logins created by the seed: `customer@lumeo.dev` and `staff@lumeo.dev`, password `dev-password-123`.
 
+## Payments
+
+Creating a booking queues its $150 deposit. The booking is `pending_payment` until the charge goes through.
+
+```
+POST /bookings  --one transaction-->  booking (held 15 min) + payment + outbox job
+worker          --lease the job-->    mock provider (timeout, retries, same Idempotency-Key)
+worker          --lock the booking--> record the answer
+```
+
+| What happens | Result |
+|---|---|
+| The charge succeeds in time | booking `confirmed` |
+| The card is declined | booking `cancelled`, `payment_declined` |
+| Not paid within 15 minutes | the worker cancels it, `hold_expired`, and the date is free again |
+| The charge succeeds after the hold ran out or after a cancel | booking stays `cancelled` and a refund is queued |
+| Cancelled or expired before the charge was ever sent | the charge is `voided`, nothing is taken |
+
+- **Outbox.** The job is saved in the same transaction as the booking, so there's never a booking without its charge, or a charge for a booking that wasn't saved. `POST /bookings` never calls the provider.
+- **No double charges.** Each payment's idempotency key (`charge-booking-<id>`, `refund-payment-<id>`) is fixed when it's made and sent on every try.
+- **Timeout and backoff.** One provider call is up to 3 tries, each cut off after 2 s, with a growing wait between them. If all fail, the job runs again later: about 5 s, 10 s, 20 s and so on, at most 5 minutes apart.
+- **Never giving up on an unknown result.** Timeouts and 5xx answers are retried without limit, because the charge may have gone through and asking again is the only way to know. A job is `dead` only when the provider rejects the request itself (a 4xx). Staff can requeue it.
+- **Crashes and several workers.** A worker takes a job with a 30 s lease (`FOR UPDATE SKIP LOCKED`). If it dies, the job comes back when the lease runs out.
+- **Races.** Cancel, the expiry sweep and recording a payment all lock the booking row, so they take turns.
+
+### Demo a late payment and refund
+
+1. Set `HOLD_MINUTES=1` in `.env`, then `npm run up`.
+2. Open http://localhost:3000, sign in as staff, and click **Times out** in the Payments panel. The provider now charges but answers too late.
+3. Book a booth. The job's tries go up while the booking stays `pending_payment`.
+4. After a minute the booking shows `cancelled`, `hold_expired`.
+5. Click **Provider healthy**. At the next try (up to a minute or so later) the charge shows `succeeded` and a refund appears and succeeds. **Provider calls** is above 1 for the charge, and there's only one charge.
+
+The settings are listed in [.env.example](.env.example). Inside Docker only `HOLD_MINUTES` and `PAYMENT_TIMEOUT_MS` are passed through from `.env`.
+
+### Limits
+
+This is a demo of the flow, not a production payment system:
+
+- There's no card or checkout step. The deposit is charged automatically.
+- Cancelling a booking that's already paid doesn't refund it. Only late payments are refunded.
+- "Too late" is judged by when the worker learns of the charge, so a charge made in time but confirmed after the hold ran out is refunded.
+- There are no provider webhooks and no reconciliation against the provider's records.
+- Nothing alerts anyone about dead or long-retrying jobs. They're only visible in the admin panel and the worker log.
+- The mock provider has no authentication. Docker doesn't publish its port.
+
 ## Contract changes
+
+### 1.2.0: payments
+
+- `Booking` has two new nullable fields, `holdExpiresAt` and `cancellationReason`. Neither is in `required`, because a replay of an older booking doesn't have them.
+- New staff-only `/admin` endpoints, and three new error codes that only they return.
+- The request and status values of `POST /bookings` are unchanged. What's new is behaviour: a `pending_payment` booking now moves to `confirmed` or `cancelled` on its own, so a client shouldn't assume it stays pending. A replay still returns the stored first response.
+- Migration `006_payments.sql` only adds nullable columns and new tables. It also gives older pending bookings a hold of 15 minutes from when they were made, so **the first sweep cancels them**.
+
 
 ### 1.1.0: `eventLocation` on bookings
 
@@ -137,15 +203,19 @@ The idempotency hash includes the location, so reusing a key with a different lo
 src/
   routes/        interface: read the request, call a service, send the response
   middleware/    interface: auth, error code -> http status
-  services/      use cases: idempotency, transactions, return plain objects (DTOs)
+  services/      use cases: idempotency, transactions, the payment worker's steps, return plain objects (DTOs)
   domain/        business rules as methods on objects. only imports other domain files (no express, no sql)
   repositories/  data source: sql, turns rows into domain objects and back
   db/            postgres connection pool
+  gateways/      clients for outside services (the payment provider)
+  lib/           timeout and retry with backoff
+  mockProvider/  the pretend payment provider, a separate process
+  worker.js      the payment worker process
 migrations/      numbered .sql files, run in order by `npm run migrate`
 seeds/           sample booths, backdrops and two dev users
 scripts/         migrate, seed and the concurrency demo
 public/          the demo front end
-test/            domain, service, middleware and contract tests
+test/            domain, service, gateway, middleware and contract tests
 openapi.yaml     the api contract (served at /docs)
 ```
 

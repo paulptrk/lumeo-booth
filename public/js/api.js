@@ -70,3 +70,9 @@ export const listBookings = () => request("GET", "/bookings", { quiet: true });
 export const listBookingsWith = (token) => request("GET", "/bookings", { token });
 export const getBooking = (id) => request("GET", `/bookings/${enc(id)}`);
 export const cancelBooking = (id) => request("PATCH", `/bookings/${enc(id)}/cancel`);
+
+// staff only
+export const listPayments = () => request("GET", "/admin/payments", { quiet: true });
+export const requeueJob = (id) => request("POST", `/admin/outbox/${enc(id)}/requeue`);
+export const getMockProvider = () => request("GET", "/admin/mock-provider", { quiet: true });
+export const setMockProvider = (settings) => request("PUT", "/admin/mock-provider", { body: settings });

@@ -140,7 +140,8 @@ button.fixed { flex: 0 0 auto; }
 td button { min-height: 36px; padding: 0 14px; font-size: 13px; }
 
 /* tables */
-.scroll { overflow-x: auto; }
+/* relative so the hidden header text in a wide table stays inside the scroll box */
+.scroll { position: relative; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--tint); vertical-align: middle; }
 th { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); white-space: nowrap; }
@@ -218,3 +219,7 @@ label.check input { width: 18px; min-height: 0; height: 18px; accent-color: var(
 @media (max-width: 420px) {
   .wordmark-tag { display: none; }
 }
+
+/* the line under a booking's status, and long text in the payments table */
+.note { font-size: 12px; white-space: nowrap; }
+td.wrap { min-width: 180px; overflow-wrap: anywhere; }

@@ -3,6 +3,7 @@ import healthRouter from "./routes/health.js";
 import boothsRouter from "./routes/booths.js";
 import bookingsRouter from "./routes/bookings.js";
 import authRouter from "./routes/auth.js";
+import adminRouter from "./routes/admin.js";
 import docsRouter from "./routes/docs.js";
 import uiRouter from "./routes/ui.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
@@ -15,6 +16,7 @@ export const apiRouters = [
   { prefix: "/", router: boothsRouter },
   { prefix: "/bookings", router: bookingsRouter },
   { prefix: "/auth", router: authRouter },
+  { prefix: "/admin", router: adminRouter },
 ];
 
 export function createApp() {

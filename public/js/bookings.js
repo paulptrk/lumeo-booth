@@ -8,6 +8,15 @@ import { $, el, messageRow } from "./dom.js";
 
 const COLUMNS = 10;
 
+// under the status: how long an unpaid booking has left, or why it was cancelled
+function statusNote(b) {
+  if (b.status === "cancelled") return b.cancellationReason ?? "";
+  if (b.status !== "pending_payment" || !b.holdExpiresAt) return "";
+  const seconds = Math.ceil((new Date(b.holdExpiresAt) - Date.now()) / 1000);
+  if (seconds <= 0) return "hold expired";
+  return `held ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 function row(b) {
   const cancelButton = b.status === "cancelled" ? "" : el("button", { onclick: () => cancel(b.id) }, "Cancel");
   return el("tr", {},
@@ -18,7 +27,9 @@ function row(b) {
     el("td", {}, b.eventDate),
     el("td", {}, b.package),
     el("td", {}, b.eventLocation ?? "—"),
-    el("td", {}, el("span", { class: `pill status-${b.status}` }, b.status)),
+    el("td", {},
+      el("span", { class: `pill status-${b.status}` }, b.status),
+      el("div", { class: "note muted" }, statusNote(b))),
     el("td", {}, money(b.depositCents)),
     el("td", {}, cancelButton));
 }

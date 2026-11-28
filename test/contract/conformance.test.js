@@ -11,6 +11,8 @@ import addFormats from "ajv-formats";
 import { createApp, apiRouters } from "../../src/app.js";
 import { loadConfig } from "../../src/config.js";
 import { pool } from "../../src/db/pool.js";
+import * as bookingService from "../../src/services/bookingService.js";
+import { createMockProvider, SCHEMA } from "../../src/mockProvider/app.js";
 import docsRouter, { spec } from "../../src/routes/docs.js";
 import uiRouter from "../../src/routes/ui.js";
 
@@ -489,4 +491,105 @@ test("POST /auth/login: invalid JSON is 400 invalid_json", async () => {
   const res = await call("POST", "/auth/login", { raw: "{not json" });
   assert.equal(res.status, 400);
   assert.equal(res.body.error.code, "invalid_json");
+});
+
+// --- admin ------------------------------------------------------------------
+
+const healthy = { failRate: 0, timeoutRate: 0, declineRate: 0, latencyMs: 0 };
+
+// the admin endpoints reach the provider at MOCKPAY_URL. point it at our own mock
+async function withMockProvider(fn) {
+  await pool.query(SCHEMA);
+  const mock = createMockProvider({ db: pool, settings: { ...healthy } }).listen(0);
+  await new Promise((resolve) => mock.once("listening", resolve));
+  const previous = process.env.MOCKPAY_URL;
+  process.env.MOCKPAY_URL = `http://localhost:${mock.address().port}`;
+  try {
+    await fn();
+  } finally {
+    if (previous === undefined) delete process.env.MOCKPAY_URL;
+    else process.env.MOCKPAY_URL = previous;
+    mock.closeAllConnections();
+    mock.close();
+  }
+}
+
+test("admin operations: no token is 401 and a customer is 403", async () => {
+  const operations = [
+    ["GET", "/admin/payments"],
+    ["POST", "/admin/outbox/{id}/requeue", { path: "/admin/outbox/1/requeue" }],
+    ["GET", "/admin/mock-provider"],
+    ["PUT", "/admin/mock-provider"],
+  ];
+  for (const [method, specPathName, options = {}] of operations) {
+    const body = method === "PUT" ? healthy : undefined;
+    assert.equal((await call(method, specPathName, { ...options, body })).status, 401);
+    const asCustomer = await call(method, specPathName, { ...options, body, user: ana });
+    assert.equal(asCustomer.status, 403);
+    assert.equal(asCustomer.body.error.code, "forbidden");
+  }
+});
+
+test("GET /admin/payments and requeue: only a dead job goes back, with the same key", async () => {
+  // booked with a far-future clock, so a running worker leaves the job alone
+  const later = new Date("2090-01-01T12:00:00Z");
+  const { booking } = await bookingService.createBooking(ana, newBooking("2094-07-01"), `contract-${run}-admin`, later);
+  const find = async () =>
+    (await call("GET", "/admin/payments", { user: staff })).body.find((p) => p.bookingId === booking.id);
+
+  const payment = await find();
+  assert.equal(payment.kind, "charge");
+  assert.equal(payment.job.status, "pending");
+
+  const requeue = (id) =>
+    call("POST", "/admin/outbox/{id}/requeue", { path: `/admin/outbox/${id}/requeue`, user: staff });
+  const notDead = await requeue(payment.job.id);
+  assert.equal(notDead.status, 409);
+  assert.equal(notDead.body.error.code, "outbox_job_not_dead");
+  assert.equal((await requeue("999999999")).status, 404);
+  assert.equal((await requeue("abc")).status, 422);
+
+  await pool.query("UPDATE outbox SET status = 'dead', attempts = 4, last_error = 'x' WHERE id = $1", [payment.job.id]);
+  // unfinished jobs are listed before finished ones, however old they are
+  const listed = (await call("GET", "/admin/payments", { user: staff })).body;
+  const unfinished = listed.map((p) => p.job?.status === "pending" || p.job?.status === "dead");
+  assert.equal(unfinished.lastIndexOf(true), unfinished.filter(Boolean).length - 1);
+  const requeued = await requeue(payment.job.id);
+  assert.equal(requeued.status, 200);
+  // attempts is kept: the worker relies on 1 meaning "never sent"
+  assert.deepEqual([requeued.body.status, requeued.body.attempts], ["pending", 4]);
+  assert.equal((await find()).idempotencyKey, payment.idempotencyKey);
+});
+
+test("GET and PUT /admin/mock-provider: read and set the faults, bad settings are 422", async () => {
+  await withMockProvider(async () => {
+    const set = await call("PUT", "/admin/mock-provider", { user: staff, body: { ...healthy, failRate: 0.5 } });
+    assert.equal(set.status, 200);
+    assert.equal(set.body.failRate, 0.5);
+
+    const read = await call("GET", "/admin/mock-provider", { user: staff });
+    assert.equal(read.status, 200);
+    assert.equal(read.body.settings.failRate, 0.5);
+
+    for (const bad of [{}, { ...healthy, failRate: 2 }, { ...healthy, latencyMs: "5" }]) {
+      const res = await call("PUT", "/admin/mock-provider", { user: staff, body: bad });
+      assert.equal(res.status, 422);
+      assert.equal(res.body.error.code, "invalid_provider_settings");
+    }
+    assert.equal((await call("PUT", "/admin/mock-provider", { user: staff, raw: "{not json" })).status, 400);
+  });
+});
+
+test("/admin/mock-provider: a provider that doesn't answer is 502", async () => {
+  const previous = process.env.MOCKPAY_URL;
+  process.env.MOCKPAY_URL = "http://127.0.0.1:1";
+  try {
+    const res = await call("GET", "/admin/mock-provider", { user: staff });
+    assert.equal(res.status, 502);
+    assert.equal(res.body.error.code, "payment_provider_unavailable");
+    assert.equal((await call("PUT", "/admin/mock-provider", { user: staff, body: healthy })).status, 502);
+  } finally {
+    if (previous === undefined) delete process.env.MOCKPAY_URL;
+    else process.env.MOCKPAY_URL = previous;
+  }
 });

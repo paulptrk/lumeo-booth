@@ -55,14 +55,15 @@ export class PaymentRepository {
     ]);
   }
 
-  // for the admin view: newest payments, each with its outbox job
+  // for the admin view: payments with their outbox jobs. unfinished ones (pending
+  // or dead) come first, so the limit can't hide an old stuck refund. then newest
   async listWithJobs(limit = 100) {
     const { rows } = await this.db.query(
       `SELECT p.id, p.booking_id, p.kind, p.amount_cents, p.idempotency_key, p.status, p.provider_ref,
               p.refund_of, p.created_at, p.updated_at,
               o.id AS job_id, o.status AS job_status, o.attempts, o.next_attempt_at, o.last_error, o.processed_at
        FROM payments p LEFT JOIN outbox o ON o.payment_id = p.id
-       ORDER BY p.id DESC
+       ORDER BY (o.status IN ('pending', 'dead')) DESC NULLS LAST, p.id DESC
        LIMIT $1`,
       [limit]
     );

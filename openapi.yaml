@@ -38,20 +38,63 @@ tags:
     description: Payments, for staff only
 
 paths:
+  /health/live:
+    get:
+      tags: [Operations]
+      summary: Liveness check
+      description: >
+        Is the process working at all? Checks nothing outside the process, so a
+        database outage never fails it. A platform that gets no answer here
+        should restart the instance.
+      operationId: getLiveness
+      security: []
+      responses:
+        "200":
+          description: The process is running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Liveness" }
+
+  /health/ready:
+    get:
+      tags: [Operations]
+      summary: Readiness check
+      description: >
+        Can this instance take traffic right now? Fails while the database is
+        unreachable or while the instance is shutting down (draining). A
+        platform should stop sending requests on 503, not restart. The payment
+        provider is not checked, its failures are handled by the outbox.
+      operationId: getReadiness
+      security: []
+      responses:
+        "200":
+          description: Ready for traffic
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
+        "503":
+          description: Not ready, the status says why
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
+
   /health:
     get:
       tags: [Operations]
-      summary: Health check
+      summary: Health check (older, same answer as /health/ready)
+      description: >
+        Kept for existing callers. Answers the same as /health/ready, in the
+        original shape.
       operationId: getHealth
       security: []
       responses:
         "200":
-          description: Service and database are up
+          description: Ready for traffic
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
         "503":
-          description: Service is up but the database is not reachable
+          description: Not ready (database unreachable or shutting down)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
@@ -568,6 +611,20 @@ components:
         status: { type: string, enum: [ok, degraded] }
         db: { type: string, enum: [up, down] }
       example: { status: ok, db: up }
+
+    Liveness:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [alive] }
+      example: { status: alive }
+
+    Readiness:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ready, draining, db_unreachable] }
+      example: { status: ready }
 
     Booth:
       type: object

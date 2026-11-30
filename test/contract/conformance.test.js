@@ -11,6 +11,7 @@ import addFormats from "ajv-formats";
 import { createApp, apiRouters } from "../../src/app.js";
 import { loadConfig } from "../../src/config.js";
 import { pool } from "../../src/db/pool.js";
+import { startDraining, stopDraining } from "../../src/lifecycle.js";
 import * as bookingService from "../../src/services/bookingService.js";
 import { createMockProvider, SCHEMA } from "../../src/mockProvider/app.js";
 import docsRouter, { spec } from "../../src/routes/docs.js";
@@ -179,6 +180,34 @@ test("every route in the code is in the spec, and every operation in the spec ha
 test("GET /health", async () => {
   const { body } = await call("GET", "/health");
   assert.deepEqual(body, { status: "ok", db: "up" });
+});
+
+test("GET /health/live and /health/ready", async () => {
+  const live = await call("GET", "/health/live");
+  assert.equal(live.status, 200);
+  assert.deepEqual(live.body, { status: "alive" });
+
+  const ready = await call("GET", "/health/ready");
+  assert.equal(ready.status, 200);
+  assert.deepEqual(ready.body, { status: "ready" });
+});
+
+test("while draining, readiness and /health say 503 but liveness stays 200", async () => {
+  startDraining();
+  try {
+    const ready = await call("GET", "/health/ready");
+    assert.equal(ready.status, 503);
+    assert.deepEqual(ready.body, { status: "draining" });
+
+    const old = await call("GET", "/health");
+    assert.equal(old.status, 503);
+    assert.equal(old.body.status, "degraded");
+
+    // still alive: the platform shouldn't restart an instance that's shutting down cleanly
+    assert.equal((await call("GET", "/health/live")).status, 200);
+  } finally {
+    stopDraining();
+  }
 });
 
 test("GET /booths and /backdrops list active items only", async () => {

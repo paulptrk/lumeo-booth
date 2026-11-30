@@ -104,7 +104,7 @@ Run these from the project folder. The services are called `app` (the api) and `
 | `docker compose exec app sh` | Opens a shell inside the running api container (type `exit` to leave). `whoami` there shows `node`, not root. |
 | `docker compose exec db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'` | Opens a SQL prompt on the database, for example `select id, event_date, status from bookings order by id desc limit 5;`. Type `\q` to leave. |
 | `docker compose exec db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -c "select count(*) from bookings"'` | Runs one SQL statement and prints the result. |
-| `docker inspect -f '{{.State.Health.Status}}' lumeo-booth-app-1` | Prints the app's health (`healthy`, `unhealthy` or `starting`), the same check as `/health`. |
+| `docker inspect -f '{{.State.Health.Status}}' lumeo-booth-app-1` | Prints the app's health (`healthy`, `unhealthy` or `starting`), the same check as `/health/ready`. |
 | `docker compose down` | Stops and removes the containers. **Keeps the data** (`npm run down` is the same). |
 | `docker compose down -v` | Same, but also **deletes the database volume**. Use it for a clean start; the next `npm run up` builds an empty database, so run `npm run seed:docker` again. |
 | `docker compose config` | Prints the compose file with your `.env` values filled in. A good way to see why compose refuses to start (a missing `POSTGRES_PASSWORD` or `JWT_SECRET` is reported here). It prints your real secrets, so don't paste its output anywhere or run it while sharing your screen. |
@@ -142,7 +142,9 @@ Don't run these next to the Docker `worker`: both would take jobs from the same 
 | GET | `/admin/payments` | staff | up to 100 charges and refunds with their outbox jobs, unfinished first |
 | POST | `/admin/outbox/:id/requeue` | staff | send a `dead` job again with the same key, 409 if it isn't dead |
 | GET, PUT | `/admin/mock-provider` | staff | read the mock provider's records, set its faults. 502 if it's down |
-| GET | `/health` | no | `{"status":"ok","db":"up"}`, 503 if the db is down |
+| GET | `/health/live` | no | liveness: `{"status":"alive"}` while the process runs. Checks nothing outside the process, so a db outage never fails it (a platform restarts on failure) |
+| GET | `/health/ready` | no | readiness: `{"status":"ready"}`, or 503 with `draining` (shutting down) or `db_unreachable`. A platform stops sending traffic on 503 instead of restarting |
+| GET | `/health` | no | the older check, kept for existing callers: same answer as `/health/ready` as `{"status":"ok","db":"up"}`, 503 when not ready |
 | GET | `/docs` | no | Swagger UI |
 | GET | `/openapi.yaml` | no | the raw spec |
 

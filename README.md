@@ -2,6 +2,8 @@
 
 Booking and deposit service for Lumeo photobooth rentals. Express + PostgreSQL.
 
+**Live demo:** https://lumeo-booth-production.up.railway.app (deployed on Railway: the api, the payment worker, the mock payment provider and Postgres, each its own service. Redeploys on every push to `main`. Dev logins are the same as locally.)
+
 - **Company:** Lumeo
 - **Product:** Lumeo Booth, a back-end service for booking a photobooth (booth, backdrop and package) for an event date and paying its deposit
 - **Founders:** Matthew Toledo, Jhann Quiambao, Paul Patrick Rabanal

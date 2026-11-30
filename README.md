@@ -2,6 +2,34 @@
 
 Booking and deposit service for Lumeo photobooth rentals. Express + PostgreSQL.
 
+- **Company:** Lumeo
+- **Product:** Lumeo Booth, a back-end service for booking a photobooth (booth, backdrop and package) for an event date and paying its deposit
+- **Founders:** Matthew Toledo, Jhann Quiambao, Paul Patrick Rabanal
+- **SOEN 387**, Fall 2026
+
+## Tech stack
+
+- **Runtime:** Node.js 22, Express 5 (ES modules)
+- **Database:** PostgreSQL 16, through `pg`, with numbered SQL migrations
+- **Auth:** JWT (`jsonwebtoken`), passwords hashed with `bcrypt`
+- **Contract:** OpenAPI 3 (`openapi.yaml`), served with Swagger UI and checked by an `ajv` conformance test
+- **Tests:** Node's built-in test runner (`node:test`)
+- **Deployment:** Docker and Docker Compose (app, payment worker, mock payment provider, database)
+- **Front end:** one plain HTML/JS demo page, no framework or build step
+
+## Features
+
+- Browse active booths and backdrops, and check whether a booth is free on a date
+- Book a booth for a date. Only one active booking per booth per date, enforced by the database so two simultaneous requests can't both get it
+- Safe retries: `POST /bookings` takes an `Idempotency-Key`, and a retry returns the first attempt's result instead of booking twice
+- Register and log in with a signed token. Customers see and cancel only their own bookings, and staff see all of them
+- $150 deposit taken by a background worker through an outbox, from a separate mock payment provider. Each retry reuses the same idempotency key, so a customer is never charged twice
+- 15-minute hold: an unpaid booking expires and frees the date. A payment that arrives after that is refunded automatically, and a declined card cancels the booking
+- Timeout, retry and backoff on every payment call
+- Staff payments view: every charge and refund with its job status, a requeue button for failed jobs, and controls that make the mock provider fail, time out or decline
+- Published API contract with a conformance test, a documented error model and backward-compatible changes (see [Contract changes](#contract-changes))
+- Concurrency demo script that fires simultaneous bookings at one booth and date
+
 ## Quick start (Docker)
 
 Needs Docker Desktop. Node 22+ is also needed on your machine for `npm install`, the tests and the concurrency demo script (the app itself runs in the container).

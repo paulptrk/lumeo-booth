@@ -4,10 +4,7 @@
 import * as api from "./api.js";
 import * as session from "./session.js";
 import { $, showResult } from "./dom.js";
-
-// the seeded dev accounts share this password (see seeds/seed.sql). it's for
-// local testing only and is not a secret
-const DEV_PASSWORD = "dev-password-123";
+import { DEV_PASSWORD } from "./values.js";
 
 async function signIn(call) {
   const result = await call($("email").value, $("password").value);
@@ -31,12 +28,14 @@ function showWho() {
   $("staff-hint").hidden = claims?.role !== "staff";
 }
 
-export function initAuth() {
+// beforeSignOut runs while the token is still valid, and may return a note to show
+export function initAuth({ beforeSignOut = async () => "" } = {}) {
   $("login").onclick = () => signIn(api.login);
   $("register").onclick = () => signIn(api.register);
-  $("logout").onclick = () => {
+  $("logout").onclick = async () => {
+    const note = await beforeSignOut();
     session.clear();
-    $("auth-result").textContent = "signed out";
+    $("auth-result").textContent = note ? `signed out (${note})` : "signed out";
   };
   for (const button of document.querySelectorAll("[data-dev]")) {
     button.onclick = () => {

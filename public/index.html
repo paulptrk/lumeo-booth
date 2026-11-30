@@ -33,15 +33,21 @@
 </header>
 
 <main id="main">
-<!-- left: things you click. right: what the server did (stays in view on desktop) -->
+<!-- left: things you click. right: what the server did. what's shown depends on
+     who is signed in (data-show, see js/views.js) -->
 <div class="col col-actions">
+  <section class="hero" aria-labelledby="t-home" data-show="guest">
+    <h1 id="t-home">Photobooths that capture the moment</h1>
+    <p>Weddings, birthdays and corporate events in Montréal and surroundings.</p>
+  </section>
+
   <section aria-labelledby="t-auth">
     <h2 id="t-auth"><span class="step" aria-hidden="true">1</span> Sign in</h2>
     <p class="hint">Gets a JWT from <code>POST /auth/login</code> or <code>/auth/register</code> and sends it as <code>Authorization: Bearer …</code> on every booking call.</p>
     <!-- takes the form's place while signed in (js/auth.js) -->
     <div class="signed-in" id="signed-in" hidden>
       <p class="signed-in-who" role="status">&#10003; Signed in as <b id="signed-in-role"></b> <span id="signed-in-user"></span></p>
-      <p id="staff-hint" hidden><a href="#admin">Go to Payments (staff)</a></p>
+      <p id="staff-hint" hidden><a href="#admin">Go to Deposits and refunds</a></p>
       <button id="logout">Log out</button>
     </div>
     <div id="signed-out">
@@ -61,7 +67,7 @@
     <div class="result" id="auth-result" aria-live="polite"></div>
   </section>
 
-  <section aria-labelledby="t-book">
+  <section aria-labelledby="t-book" data-show="customer staff" hidden>
     <h2 id="t-book"><span class="step" aria-hidden="true">2</span> Book a booth</h2>
     <p class="hint">Clicking <b>Book</b> again with the same key is a retry: the server replays the first result (marked <code>Idempotent-Replayed</code>). Change the body but keep the key and it is rejected.</p>
     <div class="row">
@@ -84,19 +90,20 @@
     <div class="result" id="book-result" aria-live="polite"></div>
   </section>
 
-  <section aria-labelledby="t-security">
+  <section aria-labelledby="t-security" data-show="staff" hidden>
     <h2 id="t-security"><span class="step" aria-hidden="true">3</span> Security checks</h2>
-    <p class="hint">Requests the server has to refuse. <b>No token</b> and <b>Forged token</b> (your token with the role edited to staff, signature left as is) should both get 401. Sign in as a customer and open someone else's booking to get 403.</p>
+    <p class="hint">Requests the server has to refuse. <b>No token</b> and <b>Forged token</b> (your token edited to claim a different user with the staff role, signature left as is) should both get 401. <b>View as dev customer</b> opens a booking with the dev customer's token: someone else's booking gets 403.</p>
     <div class="actions first">
       <button id="no-token">No token</button>
       <button id="forged-token">Forged token</button>
     </div>
     <label for="view-id">Booking id</label>
-    <div class="row"><input id="view-id" class="mono" inputmode="numeric" placeholder="e.g. 1"><button id="view-booking" class="fixed">View booking</button></div>
+    <input id="view-id" class="mono" inputmode="numeric" placeholder="e.g. 1">
+    <div class="actions"><button id="view-booking">View as me</button><button id="view-as-customer">View as dev customer</button></div>
     <div class="result" id="security-result" aria-live="polite"></div>
   </section>
 
-  <section aria-labelledby="t-race">
+  <section aria-labelledby="t-race" data-show="staff" hidden>
     <h2 id="t-race"><span class="step" aria-hidden="true">4</span> Race for one date</h2>
     <p class="hint">Fires every request at once for the same booth and date. Different keys: expect one 201 and the rest 409. Same key: expect all 201, one created and the rest replays. Browsers open at most 6 connections per site, so the <code>npm run demo:concurrency</code> script is the stronger proof.</p>
     <div class="row">
@@ -115,25 +122,29 @@
 </div>
 
 <div class="col col-results">
-  <section aria-labelledby="t-bookings">
+  <section aria-labelledby="t-bookings" data-show="customer staff" hidden>
     <div class="section-head">
-      <h2 id="t-bookings">Bookings</h2>
+      <h2 id="t-bookings"><span data-show="customer">My bookings</span><span data-show="staff">All bookings</span></h2>
       <div class="head-controls">
         <label class="check"><input id="live" type="checkbox" checked> Live</label>
         <button id="refresh">Refresh</button>
       </div>
     </div>
-    <p class="hint">Customers see their own, staff see everyone's (decided by the server from the user's role in the database). Deposits are non-refundable once a booking is confirmed.</p>
-    <div class="scroll"><table id="bookings"><thead><tr><th>id</th><th>customer</th><th>booth</th><th>backdrop</th><th>date</th><th>package</th><th>location</th><th>status</th><th>deposit</th><th><span class="sr-only">actions</span></th></tr></thead><tbody></tbody></table></div>
+    <p class="hint" data-show="customer">Your bookings. The deposit is charged in the background after you book, so a new booking shows <b>pending_payment</b> for a moment. Deposits are non-refundable once a booking is confirmed.</p>
+    <p class="hint" data-show="staff">Every customer's bookings (the server decides from your role in the database). Cancelled ones are greyed out. Deposits are non-refundable once a booking is confirmed.</p>
+    <div class="scroll"><table id="bookings"><thead><tr><th>id</th><th>status</th><th><span class="sr-only">actions</span></th><th>date</th><th>booth</th><th class="customer-col">customer</th><th>backdrop</th><th>package</th><th class="location-col">location</th><th class="money">deposit</th></tr></thead><tbody></tbody></table></div>
+    <div class="pager" id="bookings-pager" hidden></div>
   </section>
 
   <!-- shown to staff only (js/admin.js). the server checks the role on every call -->
-  <section id="admin" aria-labelledby="t-admin" hidden>
+  <section id="admin" aria-labelledby="t-admin" data-show="staff" hidden>
     <div class="section-head">
-      <h2 id="t-admin">Payments (staff)</h2>
+      <h2 id="t-admin">Deposits and refunds</h2>
       <button id="payments-refresh">Refresh</button>
     </div>
     <p class="hint">Every deposit charge and refund with its outbox job. <b>Provider calls</b> counts the calls with that key that the mock provider carried out or answered from its record (injected 503s aren't counted): more than 1 means it was asked again and still acted only once. Follows the <b>Live</b> switch above.</p>
+    <h3 class="sub">Simulate the payment provider</h3>
+    <p class="hint">Make the mock provider fail, time out or decline cards, then book from this staff view to watch the worker deal with it. Signing out sets it back to healthy, so the next customer gets a working provider.</p>
     <div class="actions first">
       <button data-preset="healthy">Provider healthy</button>
       <button data-preset="down">Down (503)</button>
@@ -149,15 +160,17 @@
     </div>
     <div class="result" id="mock-result" aria-live="polite"></div>
     <div class="scroll"><table id="payments"><thead><tr><th>booking</th><th>kind</th><th>status</th><th>amount</th><th>idempotency key</th><th>outbox job</th><th>provider calls</th><th>last error</th><th><span class="sr-only">actions</span></th></tr></thead><tbody></tbody></table></div>
+    <div class="pager" id="payments-pager" hidden></div>
   </section>
 
-  <section aria-labelledby="t-log">
+  <section aria-labelledby="t-log" data-show="staff" hidden>
     <div class="section-head">
       <h2 id="t-log">Request log</h2>
       <button id="log-clear">Clear</button>
     </div>
     <p class="hint">Every call this page made, newest first. Click one to see the response body.</p>
     <div id="log"></div>
+    <div class="pager" id="log-pager" hidden></div>
   </section>
 </div>
 </main>

@@ -5,8 +5,10 @@ import * as api from "./api.js";
 import * as session from "./session.js";
 import { describe, money } from "./format.js";
 import { $, el, messageRow } from "./dom.js";
+import { createPager } from "./pager.js";
 
 const COLUMNS = 10;
+let pager;
 
 // under the status: how long an unpaid booking has left, or why it was cancelled
 function statusNote(b) {
@@ -19,29 +21,36 @@ function statusNote(b) {
 
 function row(b) {
   const cancelButton = b.status === "cancelled" ? "" : el("button", { onclick: () => cancel(b.id) }, "Cancel");
-  return el("tr", {},
+  // status and cancel come first: the table is wider than its panel, and
+  // whatever is on the right needs sideways scrolling to be seen
+  return el("tr", { class: b.status === "cancelled" ? "row-cancelled" : "" },
     el("td", { class: "mono" }, b.id),
-    el("td", { class: "mono" }, b.customerId),
-    el("td", {}, b.boothId),
-    el("td", {}, b.backdropId),
-    el("td", {}, b.eventDate),
-    el("td", {}, b.package),
-    el("td", {}, b.eventLocation ?? "—"),
     el("td", {},
       el("span", { class: `pill status-${b.status}` }, b.status),
       el("div", { class: "note muted" }, statusNote(b))),
-    el("td", {}, money(b.depositCents)),
-    el("td", {}, cancelButton));
+    el("td", {}, cancelButton),
+    el("td", {}, b.eventDate),
+    el("td", {}, b.boothId),
+    el("td", { class: "mono customer-col" }, b.customerId),
+    el("td", {}, b.backdropId),
+    el("td", {}, b.package),
+    el("td", { class: "location-col" }, b.eventLocation ?? "—"),
+    el("td", { class: "money" }, money(b.depositCents)));
+}
+
+// a single message in place of the rows (and no page buttons)
+function message(text, className) {
+  pager.set([]);
+  $("bookings").tBodies[0].replaceChildren(messageRow(COLUMNS, text, className));
 }
 
 export async function loadBookings() {
-  const body = $("bookings").tBodies[0];
-  if (!session.token()) return body.replaceChildren(messageRow(COLUMNS, "Sign in to see bookings."));
+  if (!session.token()) return message("Sign in to see bookings.");
 
   const result = await api.listBookings();
-  if (!Array.isArray(result.body)) return body.replaceChildren(messageRow(COLUMNS, describe(result), ""));
-  if (!result.body.length) return body.replaceChildren(messageRow(COLUMNS, "No bookings yet."));
-  body.replaceChildren(...result.body.map(row));
+  if (!Array.isArray(result.body)) return message(describe(result), "");
+  if (!result.body.length) return message("No bookings yet.");
+  pager.set(result.body);
 }
 
 async function cancel(id) {
@@ -54,8 +63,14 @@ async function cancel(id) {
 const LIVE_MS = 3000;
 
 export function initBookings() {
+  pager = createPager($("bookings-pager"), {
+    render: (items) => $("bookings").tBodies[0].replaceChildren(...items.map(row)),
+  });
   $("refresh").onclick = loadBookings;
-  session.onChange(loadBookings);
+  session.onChange(() => {
+    pager.reset();
+    loadBookings();
+  });
   setInterval(() => {
     if ($("live").checked && session.token() && document.visibilityState === "visible") loadBookings();
   }, LIVE_MS);

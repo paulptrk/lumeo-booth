@@ -1,4 +1,9 @@
-// generated form values: idempotency keys and dates. no dom code here.
+// form values: idempotency keys, dates and the dev logins. no dom code here.
+
+// the seeded dev accounts (seeds/seed.sql) share this password. it's for local
+// testing only and is not a secret
+export const DEV_PASSWORD = "dev-password-123";
+export const DEV_CUSTOMER = "customer@lumeo.dev";
 
 export function newKey() {
   // randomUUID only exists on https or localhost

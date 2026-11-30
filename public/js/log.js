@@ -1,10 +1,12 @@
-// panel: the request log. lists every (non-quiet) api call, newest first.
+// panel: the request log. lists every (non-quiet) api call, newest first,
+// 10 per page.
 
 import { onRequest } from "./api.js";
 import { describe } from "./format.js";
 import { $, el, statusPill } from "./dom.js";
+import { createPager } from "./pager.js";
 
-const MAX_ENTRIES = 60;
+const MAX_ENTRIES = 200;
 
 function entry(result) {
   const summary = el("summary", {},
@@ -22,9 +24,16 @@ function entry(result) {
 
 export function initLog() {
   const log = $("log");
-  $("log-clear").onclick = () => log.replaceChildren();
+  // the entries are kept as elements, so one that's open stays open on a re-render
+  let entries = [];
+  const pager = createPager($("log-pager"), { render: (nodes) => log.replaceChildren(...nodes) });
+  $("log-clear").onclick = () => {
+    entries = [];
+    pager.reset();
+    pager.set(entries);
+  };
   onRequest((result) => {
-    log.prepend(entry(result));
-    while (log.children.length > MAX_ENTRIES) log.lastChild.remove();
+    entries = [entry(result), ...entries].slice(0, MAX_ENTRIES);
+    pager.set(entries);
   });
 }

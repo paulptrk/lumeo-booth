@@ -64,14 +64,15 @@ With the stack running (`npm run up`) and seeded (`npm run seed:docker`):
 
 ### Demo front end
 
-A plain page in [public/](public/): `index.html` (markup), `styles.css`, and ES modules in `js/` (`api.js` and `session.js` talk to the server, one module per panel, `main.js` wires them up). No build step, no libraries. It's for testing the api by hand:
+A plain page in [public/](public/): `index.html` (markup), `styles.css`, and ES modules in `js/` (`api.js` and `session.js` talk to the server, one module per panel, `main.js` wires them up). No build step, no libraries. It's for testing the api by hand. What it shows depends on who is signed in: signed out, a short home page and the sign-in form; a customer, booking and **My bookings**; staff, everything below. Hiding a section protects nothing, since the server checks every call:
 
 - **Sign in:** the dev customer and staff buttons fill in the form (then press Log in), or log in / register any email. While signed in, a "signed in" box replaces the form; log out to switch accounts. The page keeps the JWT for the browser tab and shows the user id and role it claims.
 - **Book a booth** with a visible `Idempotency-Key`. Clicking Book again with the same key shows a replay; changing the body but keeping the key shows `idempotency_key_reused`. "Check availability" calls the availability endpoint.
-- **Race for one date** fires N bookings at once (different keys or the same key) and shows the statuses. Browsers open at most 6 connections per site, so `npm run demo:concurrency` remains the real proof.
-- **Bookings** lists what the server lets you see (customers their own, staff everything) with a Cancel button.
-- **Payments (staff)** appears when signed in as staff: every charge and refund with its outbox job, a **Requeue** button for dead jobs, and buttons that make the mock provider fail, time out or decline. See [Payments](#payments).
-- **Request log** shows every call with its status, error code and `Idempotent-Replayed` header.
+- **Security checks** (staff): **No token** and **Forged token** get 401, and **View as dev customer** opens a booking with the dev customer's token to show 403 for someone else's booking.
+- **Race for one date** (staff) fires N bookings at once (different keys or the same key) and shows the statuses. Browsers open at most 6 connections per site, so `npm run demo:concurrency` remains the real proof.
+- **My bookings** / **All bookings** lists what the server lets you see (customers their own, staff everything), 10 per page, with a Cancel button. Cancelled bookings are greyed out, with the reason under the status.
+- **Deposits and refunds** (staff): every charge and refund with its outbox job, 10 per page, a **Requeue** button for dead jobs, and **Simulate the payment provider** buttons that make the mock provider fail, time out or decline. Signing out as staff sets the provider back to healthy, so a customer signing in next isn't stuck with a failure left on. It's a front-end convenience: a second tab still signed in as staff can change it at any time. See [Payments](#payments).
+- **Request log** (staff) shows every call with its status, error code and `Idempotent-Replayed` header.
 
 The page only calls the public api, so every rule is still enforced by the server.
 

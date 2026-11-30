@@ -69,6 +69,7 @@ export const createBooking = (input, key) => request("POST", "/bookings", { body
 export const listBookings = () => request("GET", "/bookings", { quiet: true });
 export const listBookingsWith = (token) => request("GET", "/bookings", { token });
 export const getBooking = (id) => request("GET", `/bookings/${enc(id)}`);
+export const getBookingWith = (id, token) => request("GET", `/bookings/${enc(id)}`, { token });
 export const cancelBooking = (id) => request("PATCH", `/bookings/${enc(id)}/cancel`);
 
 // staff only

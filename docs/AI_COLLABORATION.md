@@ -34,6 +34,20 @@ Examples where the AI assistant was wrong or incomplete, and how it was fixed (S
 
 ---
 
-## Unconfirmed ideas
+## 4. Payment idempotency key could repeat after a database reset
 
-Design choices already in the code that may be worth writing up **only if** an AI session actually got them wrong first: the availability race (unique partial index instead of check-then-insert), idempotency keys scoped per customer, the request-hash check on key reuse, claiming the key in the same transaction as the insert, and `FOR UPDATE` on cancel.
+**What the AI did:** It built each deposit charge's idempotency key from only the booking id (`charge-booking-1`). Its code comment said this was safe because the ids never change.
+
+**Prompts that led to the fix (edited for clarity):** "Once the implementation is finished, highlight any weak points or potential flaws." Later: "We could fix some of the weak points if the fixes are small."
+
+**What happened:** Booking ids start over when the database is reset. A payment provider that still remembered `charge-booking-1` could mistake a new charge for the old one and return the old result. The new booking could then be confirmed without a new charge.
+
+The AI listed this as a weak point but first advised leaving it alone for a class project. Its reason was that resetting our database also clears the mock provider's records. That is true for our mock, but a real provider would keep its records.
+
+After being asked to fix the small problems, the AI added a random part to each new key. The key is saved with the payment, so every retry still uses the same one.
+
+This change needed one more safeguard. The key alone no longer stopped a booking from getting two deposit charges, so a database rule was added to allow only one (migration 007). The mock was also changed to reject a key reused with different payment details.
+
+We found this problem by reviewing the design. We never saw it happen.
+
+---

@@ -38,9 +38,16 @@
   <section aria-labelledby="t-auth">
     <h2 id="t-auth"><span class="step" aria-hidden="true">1</span> Sign in</h2>
     <p class="hint">Gets a JWT from <code>POST /auth/login</code> or <code>/auth/register</code> and sends it as <code>Authorization: Bearer …</code> on every booking call.</p>
+    <!-- takes the form's place while signed in (js/auth.js) -->
+    <div class="signed-in" id="signed-in" hidden>
+      <p class="signed-in-who" role="status">&#10003; Signed in as <b id="signed-in-role"></b> <span id="signed-in-user"></span></p>
+      <p id="staff-hint" hidden><a href="#admin">Go to Payments (staff)</a></p>
+      <button id="logout">Log out</button>
+    </div>
+    <div id="signed-out">
     <div class="actions first">
-      <button data-dev="customer@lumeo.dev">Dev customer</button>
-      <button data-dev="staff@lumeo.dev">Dev staff</button>
+      <button data-dev="customer@lumeo.dev">Fill dev customer</button>
+      <button data-dev="staff@lumeo.dev">Fill dev staff</button>
     </div>
     <label for="email">Email</label>
     <input id="email" type="email" autocomplete="username">
@@ -49,7 +56,7 @@
     <div class="actions">
       <button class="primary" id="login">Log in</button>
       <button id="register">Register</button>
-      <button id="logout">Log out</button>
+    </div>
     </div>
     <div class="result" id="auth-result" aria-live="polite"></div>
   </section>

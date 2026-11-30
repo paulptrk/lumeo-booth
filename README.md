@@ -66,7 +66,7 @@ With the stack running (`npm run up`) and seeded (`npm run seed:docker`):
 
 A plain page in [public/](public/): `index.html` (markup), `styles.css`, and ES modules in `js/` (`api.js` and `session.js` talk to the server, one module per panel, `main.js` wires them up). No build step, no libraries. It's for testing the api by hand:
 
-- **Sign in** with the dev customer or staff account (one click), or log in / register any email. The page keeps the JWT for the browser tab and shows the user id and role it claims.
+- **Sign in:** the dev customer and staff buttons fill in the form (then press Log in), or log in / register any email. While signed in, a "signed in" box replaces the form; log out to switch accounts. The page keeps the JWT for the browser tab and shows the user id and role it claims.
 - **Book a booth** with a visible `Idempotency-Key`. Clicking Book again with the same key shows a replay; changing the body but keeping the key shows `idempotency_key_reused`. "Check availability" calls the availability endpoint.
 - **Race for one date** fires N bookings at once (different keys or the same key) and shows the statuses. Browsers open at most 6 connections per site, so `npm run demo:concurrency` remains the real proof.
 - **Bookings** lists what the server lets you see (customers their own, staff everything) with a Cancel button.

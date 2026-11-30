@@ -6,6 +6,7 @@ import authRouter from "./routes/auth.js";
 import adminRouter from "./routes/admin.js";
 import docsRouter from "./routes/docs.js";
 import uiRouter from "./routes/ui.js";
+import { requestId } from "./middleware/requestId.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
 
 // the api's routers and where they're mounted. test/contract checks every route
@@ -21,6 +22,9 @@ export const apiRouters = [
 
 export function createApp() {
   const app = express();
+
+  // first, so every response (the spec, the ui, errors) carries an id
+  app.use(requestId);
 
   // the spec itself and the demo front end, so neither is described in the spec
   app.use(docsRouter);

@@ -12,6 +12,10 @@ info:
     **Errors.** Every error response has the same shape: `{ "error": { "code", "message" } }`.
     `code` is stable and meant for programs; `message` is meant for people.
 
+    **Request id.** Every response has an `X-Request-Id` header. Send your own (letters, digits,
+    `.`, `_` or `-`, up to 64 characters) and it is returned unchanged, otherwise the server makes
+    one. The same id is on the server's log lines for that request, so quote it when reporting a problem.
+
     **Idempotency.** `POST /bookings` requires an `Idempotency-Key` header. Retrying with the
     same key and the same body returns the first attempt's status and body instead of creating
     a second booking. The same key with a different body is rejected.

@@ -1,4 +1,5 @@
 import { DomainError } from "../domain/errors.js";
+import { log } from "../lib/log.js";
 
 // error code -> http status. every DomainError code needs an entry here, and in
 // the Error code enum in openapi.yaml (test/middleware/errorHandler.test.js checks both)
@@ -52,7 +53,8 @@ export function errorHandler(err, req, res, next) {
   }
 
   // anything else is our bug, including a DomainError missing from STATUS.
-  // never send stack traces to the client
-  console.error(err);
+  // never send stack traces to the client. the stack goes to our log, with the
+  // request id so it can be found from the X-Request-Id header
+  log("error", { requestId: req.id, message: err.message, stack: err.stack });
   send(res, 500, "internal_error", "Something went wrong");
 }

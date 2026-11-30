@@ -50,7 +50,7 @@ test("body-parser errors are the client's fault: 400, 413, 415, never 500", () =
 });
 
 test("an unmapped domain error or a plain Error is a 500 with no details", (t) => {
-  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "log", () => {});
   for (const err of [new errors.DomainError("made_up", "secret detail"), new Error("secret detail")]) {
     const res = run(err);
     assert.equal(res.code, 500);

@@ -97,7 +97,8 @@ Run these from the project folder. The services are called `app` (the api) and `
 | Command | What it does |
 |---|---|
 | `docker compose ps` | Lists the containers and their state. `app` and `db` should both say `healthy`. |
-| `docker compose logs -f app` | Follows the api's log live (Ctrl+C stops following, not the app). Shows the migrations on startup and any server errors. Add `--tail 50` to start from the last 50 lines. |
+| `docker compose logs -f app` | Follows the api's log live (Ctrl+C stops following, not the app). One JSON line per request (method, path, status, ms, `requestId`, `userId`) and one for each server error, with its stack. Also shows the migrations on startup. Add `--tail 50` to start from the last 50 lines. |
+| `docker compose logs app \| grep <request id>` | Finds the log lines for one request. Every response has an `X-Request-Id` header (send your own to choose it, e.g. `curl -i -H 'X-Request-Id: demo-1' localhost:3000/booths`). |
 | `docker compose logs -f worker` | Follows the payment worker: one line per payment result, failed try and expired hold. |
 | `docker compose logs db` | The database's log. |
 | `docker compose stop worker` / `start worker` | Pauses and resumes payments and hold expiry. Queued jobs wait in the outbox. |

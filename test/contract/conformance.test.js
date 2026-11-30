@@ -622,3 +622,11 @@ test("/admin/mock-provider: a provider that doesn't answer is 502", async () => 
     else process.env.MOCKPAY_URL = previous;
   }
 });
+
+test("every response has an X-Request-Id: a valid one from the caller is echoed, an error response has one too", async () => {
+  const echoed = await call("GET", "/booths", { headers: { "X-Request-Id": `contract-${run}` } });
+  assert.equal(echoed.headers.get("X-Request-Id"), `contract-${run}`);
+  const missing = await call("GET", "/bookings/{id}", { path: "/bookings/1" });
+  assert.equal(missing.status, 401);
+  assert.ok(missing.headers.get("X-Request-Id"));
+});
